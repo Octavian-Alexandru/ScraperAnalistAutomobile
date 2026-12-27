@@ -38,6 +38,45 @@ DEFAULT_IMPORT_EXPENSES = {
 }
 TOTAL_IMPORT_OVERHEAD = sum(DEFAULT_IMPORT_EXPENSES.values())  # 1,015 EUR
 
+# Garduri de calitate a datelor (run #224: ROI raportat de 33-95% era, de fapt,
+# comparabile nepotrivite, nu arbitraj). Peste acest ROI oferta nu se prezintă
+# ca profit, ci ca „de verificat manual".
+SANITY_MAX_ROI_PCT = 25.0
+# Numărul minim de comparabile RO stricte (an ±1, rulaj ±40%, același
+# combustibil) ca prețul median să fie considerat preț de piață.
+MIN_RO_COMPARABLES = 5
+
+
+def _fuel_family(fuel_type: Optional[str]) -> Optional[str]:
+    """Normalizează combustibilul în familii comparabile între platforme."""
+    if not fuel_type:
+        return None
+    f = str(fuel_type).lower()
+    if any(w in f for w in ("diesel", "motorina", "motorină", "tdi", "dci", "hdi", "cdti")):
+        return "diesel"
+    if any(w in f for w in ("hybrid", "hibrid", "phev", "mhev")):
+        return "hibrid"
+    if any(w in f for w in ("electric", "bev", "ev")):
+        return "electric"
+    if any(w in f for w in ("gpl", "lpg", "gaz")):
+        return "gpl"
+    if any(w in f for w in ("benzina", "benzină", "petrol", "gasoline", "tsi", "tfsi")):
+        return "benzina"
+    return None
+
+
+def _title_matches(title: str, brand: str, model: str) -> bool:
+    """Brandul și modelul trebuie să apară ca tokeni în titlu.
+
+    LIKE %model% prindea și variante nepotrivite (ex. model „Golf" în
+    „Golf GTI" e ok, dar „Seria" ar prinde orice BMW); verificarea pe tokeni
+    elimină potrivirile parțiale de cuvânt.
+    """
+    import re
+    tokens = set(re.findall(r"[a-z0-9]+", str(title).lower()))
+    needed = re.findall(r"[a-z0-9]+", f"{brand} {model}".lower())
+    return bool(needed) and all(t in tokens for t in needed)
+
 
 def get_real_market_median_price(
     brand: str,
@@ -45,11 +84,19 @@ def get_real_market_median_price(
     year: int,
     country: str = "RO",
     db_path: str = DB_PATH,
-    min_samples: int = 3
+    min_samples: int = 3,
+    mileage_km: Optional[int] = None,
+    fuel_type: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
     """
-    Interoghează baza de date SQLite pentru a extrage prețul median REAL al pieței
-    pentru o marcă, model și an (+/- 1 an) într-o anumită țară.
+    Prețul median REAL al pieței pentru comparabile stricte: aceeași marcă și
+    model (tokeni în titlu), an +/- 1, rulaj în banda +/-40% (minim +/-30.000 km)
+    și aceeași familie de combustibil, când datele există.
+
+    Înainte se potrivea doar brand+model+an, deci un GLC de bază era comparat
+    cu AMG-uri și rezulta „profit" de 15.918 EUR. Dacă nu sunt destule
+    comparabile stricte, returnează None — mai bine fără estimare decât una
+    inventată din mașini diferite.
     """
     if not os.path.exists(db_path):
         return None
@@ -57,13 +104,12 @@ def get_real_market_median_price(
     try:
         with get_connection(db_path) as conn:
             cursor = conn.cursor()
-            # Căutare flexibilă pe titlu și an (+/- 1 an)
             b_pat = f"%{brand.strip()}%"
             m_pat = f"%{model.strip()}%"
             c_code = country.strip().upper()
 
             query = """
-                SELECT price_eur, mileage_km, year
+                SELECT title, price_eur, mileage_km, year, fuel_type
                 FROM listings
                 WHERE title LIKE ? AND title LIKE ?
                   AND year BETWEEN ? AND ?
@@ -71,7 +117,6 @@ def get_real_market_median_price(
                   AND is_active = 1
             """
             params: List[Any] = [b_pat, m_pat, year - 1, year + 1]
-
             if c_code == "RO":
                 query += " AND (country = 'RO' OR country IS NULL)"
             else:
@@ -79,39 +124,50 @@ def get_real_market_median_price(
                 params.append(c_code)
 
             cursor.execute(query, params)
-            rows = cursor.fetchall()
-
-            if len(rows) < min_samples:
-                # Daca filtrat pe tara nu gasim suficiente, dar cautam preturi din Vest
-                if c_code != "RO":
-                    cursor.execute("""
-                        SELECT price_eur, mileage_km, year
-                        FROM listings
-                        WHERE title LIKE ? AND title LIKE ?
-                          AND year BETWEEN ? AND ?
-                          AND price_eur BETWEEN 1000 AND 180000
-                          AND (country != 'RO' OR source IN ('mobile_de', 'autoscout24', 'willhaben'))
-                    """, [b_pat, m_pat, year - 1, year + 1])
-                    rows = cursor.fetchall()
-
-            if len(rows) >= min_samples:
-                prices = [r["price_eur"] for r in rows if r["price_eur"] and r["price_eur"] > 0]
-                if prices:
-                    prices.sort()
-                    median_price = prices[len(prices) // 2]
-                    avg_price = sum(prices) / len(prices)
-                    min_price = min(prices)
-                    return {
-                        "median_price_eur": round(float(median_price), 0),
-                        "mean_price_eur": round(float(avg_price), 0),
-                        "min_price_eur": round(float(min_price), 0),
-                        "sample_size": len(prices),
-                        "data_source": "sqlite_real_listings"
-                    }
+            rows = [dict(r) for r in cursor.fetchall()]
     except Exception as e:
         logger.debug(f"[CrossBorder] Eroare interogare date reale DB: {e}")
+        return None
 
-    return None
+    rows = [r for r in rows if _title_matches(r["title"], brand, model)]
+
+    if mileage_km:
+        band = max(30000, int(mileage_km * 0.4))
+        rows = [
+            r for r in rows
+            if r.get("mileage_km") and abs(int(r["mileage_km"]) - int(mileage_km)) <= band
+        ]
+
+    wanted_fuel = _fuel_family(fuel_type)
+    if wanted_fuel:
+        rows = [r for r in rows if _fuel_family(r.get("fuel_type")) == wanted_fuel]
+
+    prices = sorted(r["price_eur"] for r in rows if r["price_eur"] and r["price_eur"] > 0)
+    if len(prices) < min_samples:
+        return None
+
+    # Eliminăm outlierii extremi (prețuri greșite/țepe) prin IQR, dacă avem destule date.
+    if len(prices) >= 8:
+        q1 = prices[len(prices) // 4]
+        q3 = prices[(3 * len(prices)) // 4]
+        iqr = q3 - q1
+        trimmed = [p for p in prices if q1 - 1.5 * iqr <= p <= q3 + 1.5 * iqr]
+        if len(trimmed) >= min_samples:
+            prices = trimmed
+
+    median_price = prices[len(prices) // 2]
+    return {
+        "median_price_eur": round(float(median_price), 0),
+        "mean_price_eur": round(float(sum(prices) / len(prices)), 0),
+        "min_price_eur": round(float(min(prices)), 0),
+        "sample_size": len(prices),
+        "data_source": "sqlite_real_listings_strict",
+        "match_criteria": {
+            "year_window": 1,
+            "mileage_band_pct": 40 if mileage_km else None,
+            "fuel_family": wanted_fuel,
+        },
+    }
 
 
 def estimate_german_market_price(
@@ -128,7 +184,7 @@ def estimate_german_market_price(
     Dacă datele locale sunt insuficiente, aplică modelul probabilistic calibrat pe piața germană.
     """
     # 1. Încercare pe date reale din SQLite
-    real_de = get_real_market_median_price(brand, model, year, country="DE", db_path=db_path)
+    real_de = get_real_market_median_price(brand, model, year, country="DE", db_path=db_path, mileage_km=mileage_km, fuel_type=fuel_type)
     if real_de and real_de["sample_size"] >= 3:
         return real_de["median_price_eur"]
 
@@ -243,6 +299,12 @@ def analyze_cross_border_deal(
         },
         "import_net_margin": import_net_margin,
         "roi_import_pct": roi_import_pct,
+        "needs_manual_review": roi_import_pct > SANITY_MAX_ROI_PCT,
+        "review_reason": (
+            f"ROI {roi_import_pct}% peste plafonul de sanity ({SANITY_MAX_ROI_PCT}%) — "
+            "probabil comparabile nepotrivite, de verificat manual"
+            if roi_import_pct > SANITY_MAX_ROI_PCT else None
+        ),
         "verdict": verdict,
         "recommendation_tier": recommendation_tier
     }
@@ -318,10 +380,15 @@ def find_top_import_arbitrage_deals(
 
         # 1. Estimare preț piață România
         # Încercăm mai întâi pe date reale din piața RO
-        ro_real = get_real_market_median_price(b, m, yr_int, country="RO", db_path=db_path)
-        if ro_real and ro_real["sample_size"] >= 4:
+        ro_real = get_real_market_median_price(
+            b, m, yr_int, country="RO", db_path=db_path,
+            min_samples=MIN_RO_COMPARABLES, mileage_km=km_int,
+            fuel_type=r.get('fuel_type')
+        )
+        comparable_count = ro_real["sample_size"] if ro_real else 0
+        if ro_real:
             ro_market_price = ro_real["median_price_eur"]
-            est_source = "Piața Reală RO (SQLite)"
+            est_source = f"Piața Reală RO (SQLite, {comparable_count} comparabile stricte)"
         else:
             val_est = valuation_engine.estimate_price(
                 brand=b, model=m, year=yr_int, mileage_km=km_int, fuel_type=r.get('fuel_type')
@@ -346,6 +413,19 @@ def find_top_import_arbitrage_deals(
         roi_pct = round((net_profit / total_inv) * 100.0, 1) if total_inv > 0 else 0.0
 
         if net_profit >= min_profit_eur and roi_pct >= min_roi_pct:
+            review_reasons = []
+            if roi_pct > SANITY_MAX_ROI_PCT:
+                review_reasons.append(
+                    f"ROI {roi_pct}% peste plafonul de sanity ({SANITY_MAX_ROI_PCT}%)"
+                )
+            if foreign_price > 0 and ro_market_price > foreign_price * 1.6:
+                review_reasons.append(
+                    "Preț RO estimat cu >60% peste prețul extern — comparabile suspecte"
+                )
+            if comparable_count < MIN_RO_COMPARABLES and roi_pct > 20.0:
+                review_reasons.append(
+                    f"Doar {comparable_count} comparabile RO stricte (minim {MIN_RO_COMPARABLES})"
+                )
             opportunities.append({
                 "car_id": r['car_id'],
                 "title": r['title'],
@@ -364,13 +444,21 @@ def find_top_import_arbitrage_deals(
                 "vat_saved_eur": costs["fiscal_regime"]["vat_saved_eur"],
                 "is_netto": costs["fiscal_regime"]["is_netto_applied"],
                 "valuation_source": est_source,
+                "comparable_count": comparable_count,
+                "needs_manual_review": bool(review_reasons),
+                "review_reason": "; ".join(review_reasons) if review_reasons else None,
                 "url": r.get('url'),
                 "source": r.get('source')
             })
 
     df_res = pd.DataFrame(opportunities)
     if not df_res.empty:
-        df_res = df_res.sort_values(by="net_profit_eur", ascending=False).head(limit)
+        # Ofertele credibile întâi; cele marcate „de verificat manual" sunt
+        # retrogradate la coadă, indiferent de profitul pretins.
+        df_res = df_res.sort_values(
+            by=["needs_manual_review", "net_profit_eur"],
+            ascending=[True, False]
+        ).head(limit)
 
     return df_res
 

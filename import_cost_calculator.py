@@ -48,6 +48,10 @@ DEFAULT_DISTANCES_KM = {
     "BE": 1950,        # Bruxelles, Antwerpen, Gent
     "IT_NORTH": 1500,  # Milano, Verona, Bologna
     "FR_EAST": 1900,   # Strasbourg, Lyon, Metz
+    "PL": 1100,        # Varșovia, Cracovia, Wrocław (medie spre RO)
+    "CZ": 1300,        # Praga, Brno
+    "SK": 900,         # Bratislava, Košice
+    "HU": 700,         # Budapesta, Debrecen
 }
 
 # Configurări implicite aduse la zi (2026)
@@ -96,6 +100,10 @@ DEFAULT_IMPORT_CONFIG: Dict[str, Any] = {
         "BE": 850.0,
         "IT_NORTH": 720.0,
         "FR_EAST": 880.0,
+        "PL": 550.0,
+        "CZ": 600.0,
+        "SK": 500.0,
+        "HU": 450.0,
         "remote_inspection_report_eur": 50.0    # Raport verificare tehnică la distanță (CarVertical / Dekra)
     },
     "romania_registration": {
@@ -111,9 +119,28 @@ DEFAULT_IMPORT_CONFIG: Dict[str, Any] = {
         "BE": 0.21,     # Belgia TVA 21%
         "IT": 0.22,     # Italia IVA 22%
         "FR": 0.20,     # Franța TVA 20%
-        "PL": 0.23      # Polonia PTU 23%
+        "PL": 0.23,     # Polonia PTU 23%
+        "CZ": 0.21,     # Cehia DPH 21%
+        "SK": 0.23,     # Slovacia DPH 23%
+        "HU": 0.27      # Ungaria ÁFA 27%
     }
 }
+
+
+def _deep_merge_defaults(defaults: Dict[str, Any], overrides: Dict[str, Any]) -> Dict[str, Any]:
+    """Suprapune configul de pe disc peste valorile implicite, recursiv.
+
+    Fără asta, un import_config.json vechi (comis în repo) ascunde cheile noi
+    adăugate în cod — de exemplu tarifele pentru Polonia lipseau, deci costul
+    de import din PL cădea pe valoarea implicită plată de 750 EUR.
+    """
+    merged = dict(defaults)
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge_defaults(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
 
 
 def load_import_config() -> Dict[str, Any]:
@@ -121,7 +148,7 @@ def load_import_config() -> Dict[str, Any]:
     if os.path.exists(CONFIG_FILE_PATH):
         try:
             with open(CONFIG_FILE_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
+                return _deep_merge_defaults(DEFAULT_IMPORT_CONFIG, json.load(f))
         except Exception:
             pass
     
@@ -163,6 +190,14 @@ def get_country_region_key(country_code: str, city_or_zip: Optional[str] = None)
         return "IT_NORTH"
     elif cc in ["F", "FR", "FRANTA", "FRANCE"]:
         return "FR_EAST"
+    elif cc in ["PL", "POLONIA", "POLAND", "POLSKA"]:
+        return "PL"
+    elif cc in ["CZ", "CEHIA", "CZECHIA", "CZECH"]:
+        return "CZ"
+    elif cc in ["SK", "SLOVACIA", "SLOVAKIA"]:
+        return "SK"
+    elif cc in ["HU", "UNGARIA", "HUNGARY"]:
+        return "HU"
     return "DE_CENTRAL"
 
 
