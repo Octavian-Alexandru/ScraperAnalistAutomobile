@@ -190,16 +190,17 @@ class TestNewScrapers:
     def test_parse_lajumate_card(self):
         from bs4 import BeautifulSoup
         from scraper_lajumate import parse_lajumate_card
+        # Structura nouă Lajumate (Next.js): cardul e linkul /ad/<slug>-<id>.
         html = """
-        <div class="item">
-            <a href="https://lajumate.ro/audi-a4-2018-98765.html" title="Audi A4 2.0 TDI 2018"></a>
-            <span class="price">12.800 EUR</span>
-            <p>An: 2018, 160.000 km, motorina</p>
-            <span class="location">Cluj-Napoca</span>
-        </div>
+        <a class="p-3 rounded-sm" href="/ad/audi-a4-20-tdi-2018-160000-km-motorina-98765">
+            <img alt="Audi A4 2.0 TDI 2018"/>
+            <div>Audi A4 2.0 TDI 2018 160.000 km motorina</div>
+            <div>12.800 eur</div>
+            <div>Cluj-Napoca</div>
+        </a>
         """
         soup = BeautifulSoup(html, "html.parser")
-        card = parse_lajumate_card(soup.find("div"))
+        card = parse_lajumate_card(soup.find("a"))
         assert card["price"] == 12800
         assert card["year"] == 2018
         assert card["mileage_km"] == 160000

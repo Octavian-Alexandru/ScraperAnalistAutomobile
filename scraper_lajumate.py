@@ -39,11 +39,18 @@ def normalize_number(text: Optional[str]) -> Optional[int]:
 
 
 def parse_lajumate_card(soup_item) -> Dict[str, Any]:
-    """Parsează un card de anunț auto de pe Lajumate.ro."""
+    """Parsează un card de anunț auto de pe Lajumate.ro.
+
+    Structura nouă (Next.js, verificată 27.12.2026): cardul ESTE elementul
+    <a href="/ad/<slug>-<id>">, cu segmente de text: titlu, „5.000 eur",
+    locație, opțional „Promovat". Vechea rută *_auto-*.html redirecționa
+    spre homepage — de aici „0 rezultate".
+    """
     try:
-        link_el = soup_item.find('a', href=lambda h: h and ('_auto' in str(h) or '.html' in str(h)))
-        if not link_el:
-            link_el = soup_item.find('a', href=True)
+        if getattr(soup_item, "name", None) == "a" and "/ad/" in str(soup_item.get("href", "")):
+            link_el = soup_item
+        else:
+            link_el = soup_item.find('a', href=lambda h: h and '/ad/' in str(h))
         if not link_el:
             return {}
 
@@ -51,32 +58,38 @@ def parse_lajumate_card(soup_item) -> Dict[str, Any]:
         if not url.startswith('http'):
             url = f"https://lajumate.ro{url}"
 
-        # Car ID din URL
-        id_match = re.search(r'_(\d+)\.html', url) or re.search(r'-(\d+)\.html', url)
+        # Car ID din URL: /ad/<slug>-<id numeric>
+        id_match = re.search(r'-(\d+)(?:[/?#]|$)', url)
         car_id = id_match.group(1) if id_match else hashlib.md5(url.encode()).hexdigest()[:10]
 
-        title = link_el.get('title') or link_el.get_text(strip=True)
-        if not title:
-            t_el = soup_item.find('span', class_=lambda c: c and 'title' in str(c).lower())
-            title = t_el.get_text(strip=True) if t_el else None
+        segments = [s.strip() for s in link_el.stripped_strings if s.strip()]
+        img_el = link_el.find('img')
+        alt_title = img_el.get('alt') if img_el else None
+        # Alt-ul e uneori generic („Body ad”); segmentul de text e titlul real.
+        title = segments[0] if segments else alt_title
+        if title and title.lower() in ("body ad", "promovat", "premium") and alt_title:
+            title = alt_title
 
-        # Preț și valută
-        price_el = soup_item.find('span', class_=lambda c: c and 'price' in str(c).lower())
-        raw_price_text = price_el.get_text(strip=True) if price_el else ""
-
-        price = normalize_number(raw_price_text)
+        # Preț și valută: segment de forma „5.000 eur” / „25.000 lei”
+        price = None
         currency = "EUR"
-        if "lei" in raw_price_text.lower() or "ron" in raw_price_text.lower():
-            currency = "RON"
+        price_idx = None
+        for idx, seg in enumerate(segments):
+            m = re.search(r'([\d][\d\.\s]*)\s*(eur|euro|€|lei|ron)\b', seg, re.IGNORECASE)
+            if m:
+                price = normalize_number(m.group(1))
+                currency = "RON" if m.group(2).lower() in ("lei", "ron") else "EUR"
+                price_idx = idx
+                break
 
-        text_block = soup_item.get_text(" ", strip=True)
+        text_block = " ".join(segments)
 
         # An fabricație
         year_match = re.search(r'\b(20[0-2]\d)\b', text_block)
         year = int(year_match.group(1)) if year_match else None
 
         # Kilometraj
-        km_match = re.search(r'([\d\.\s]+)\s*km\b', text_block, re.IGNORECASE)
+        km_match = re.search(r'(?<!\d)(\d{1,3}(?:\.\d{3})+|\d{4,6})\s*km\b', text_block, re.IGNORECASE)
         mileage_km = normalize_number(km_match.group(1)) if km_match else None
 
         # Combustibil
@@ -90,9 +103,13 @@ def parse_lajumate_card(soup_item) -> Dict[str, Any]:
         elif re.search(r'\b(electric[a]?)\b', text_block, re.IGNORECASE):
             fuel_type = "Electric"
 
-        # Locație
-        loc_el = soup_item.find('span', class_=lambda c: c and ('location' in str(c).lower() or 'city' in str(c).lower()))
-        location = loc_el.get_text(strip=True) if loc_el else "România"
+        # Locație: segmentul de după preț (excluzând eticheta „Promovat”)
+        location = "România"
+        if price_idx is not None:
+            for seg in segments[price_idx + 1:]:
+                if seg.lower() not in ("promovat", "premium"):
+                    location = seg
+                    break
 
         return {
             "car_id": car_id,
@@ -110,6 +127,18 @@ def parse_lajumate_card(soup_item) -> Dict[str, Any]:
         }
     except Exception:
         return {}
+
+
+def extract_lajumate_cards(html: str):
+    """Extrage cardurile /ad/ dintr-o pagină de listare (deduplicate)."""
+    soup = BeautifulSoup(html, 'html.parser')
+    seen_hrefs = set()
+    items = []
+    for a in soup.find_all('a', href=lambda h: h and '/ad/' in str(h)):
+        if a['href'] not in seen_hrefs:
+            seen_hrefs.add(a['href'])
+            items.append(a)
+    return items
 
 
 def scrape_lajumate(daily_mode: bool = True, max_pages: int = MAX_PAGES_DEFAULT_DAILY, early_stopping: Optional[bool] = None) -> pd.DataFrame:
@@ -132,10 +161,12 @@ def scrape_lajumate(daily_mode: bool = True, max_pages: int = MAX_PAGES_DEFAULT_
     results = []
     consecutive_known = 0
 
-    base_url = "https://lajumate.ro/anunturi_auto-autoturisme_{}.html"
+    # Ruta nouă (verificată live 27.12.2026): vechea *_auto-*.html
+    # redirecționează spre homepage.
+    base_url = "https://lajumate.ro/anunturi/auto-moto-si-ambarcatiuni/autoturisme?page={}"
 
     for page_num in range(1, max_pages + 1):
-        url = base_url.format(page_num) if page_num > 1 else "https://lajumate.ro/anunturi_auto-autoturisme.html"
+        url = base_url.format(page_num)
         try:
             time.sleep(random.uniform(1.2, 2.5))
             resp = session.get(url, timeout=15)
@@ -143,10 +174,7 @@ def scrape_lajumate(daily_mode: bool = True, max_pages: int = MAX_PAGES_DEFAULT_
                 logger.warning(f"[lajumate] Status {resp.status_code} la pagina {page_num}.")
                 break
 
-            soup = BeautifulSoup(resp.text, 'lxml' if 'lxml' in sys.modules else 'html.parser')
-            items = soup.find_all('div', class_=lambda c: c and ('item' in str(c).lower() or 'announcement' in str(c).lower()))
-            if not items:
-                items = soup.find_all('li', class_=lambda c: c and 'item' in str(c).lower())
+            items = extract_lajumate_cards(resp.text)
 
             logger.info(f"[lajumate] Pagina {page_num}: detectate {len(items)} elemente brute.")
 
