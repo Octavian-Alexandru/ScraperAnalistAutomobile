@@ -60,6 +60,48 @@ SCRAPER_REGISTRY = [
 # Scraperele se importă leneș, izolat per platformă (vezi load_scraper_tasks),
 # ca un modul stricat să nu omoare tot pipeline-ul la pornire.
 
+# Platforme blocate anti-bot, verificate live la 27.12.2026 (câte o pagină,
+# headere normale de browser). Nu ocolim blocarea (fără evaziune/captcha/
+# proxy): platforma e dezactivată explicit, cu motiv în raportul de
+# sănătate, în loc de „0 rezultate” misterios la fiecare rulare. Pentru
+# reactivare e nevoie de acces/API oficial sau de o cerere explicită
+# per platformă (flag CLI dedicat, fără --all-scrapers), care forțează
+# o retestare.
+BLOCKED_SCRAPERS = {
+    "cautimasina": "Anti-bot: HTTP 429 Vercel Security Checkpoint (27.12.2026)",
+    "mobile_de": "Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API oficial",
+    "publi24": "Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026)",
+    "tiriac_auto": "Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026)",
+}
+
+
+def partition_scraper_registry(flag_values, run_all=True):
+    """Împarte registrul în (activate, înregistrări sănătate dezactivate).
+
+    Platformele din BLOCKED_SCRAPERS sunt dezactivate cu motiv, inclusiv la
+    run_all; excepție: cererea explicită per platformă (flag dedicat fără
+    run_all) le retestează.
+    """
+    enabled = []
+    disabled_records = []
+    for flag, name, source, module, func in SCRAPER_REGISTRY:
+        explicitly_requested = bool(flag) and not run_all and flag_values.get(flag)
+        if source in BLOCKED_SCRAPERS and not explicitly_requested:
+            disabled_records.append({
+                "platform": name, "source": source, "status": "disabled",
+                "listings_processed": 0, "listings_new": 0,
+                "duration_sec": None, "error": BLOCKED_SCRAPERS[source],
+            })
+        elif flag is None or run_all or flag_values.get(flag):
+            enabled.append((name, source, module, func))
+        else:
+            disabled_records.append({
+                "platform": name, "source": source, "status": "disabled",
+                "listings_processed": 0, "listings_new": 0,
+                "duration_sec": None, "error": None,
+            })
+    return enabled, disabled_records
+
 
 def send_price_drop_alerts(drops_df: pd.DataFrame, min_drop_alert_eur: float = 500.0):
     """
@@ -485,16 +527,10 @@ def run_pipeline(
                 "run_autoscout24": run_autoscout24,
                 "run_willhaben": run_willhaben, "run_otomoto": run_otomoto,
             }
-            enabled_entries = []
-            for flag, name, source, module, func in SCRAPER_REGISTRY:
-                if flag is None or run_all or flag_values.get(flag):
-                    enabled_entries.append((name, source, module, func))
-                else:
-                    health_records.append({
-                        "platform": name, "source": source, "status": "disabled",
-                        "listings_processed": 0, "listings_new": 0,
-                        "duration_sec": None, "error": None,
-                    })
+            enabled_entries, disabled_records = partition_scraper_registry(
+                flag_values, run_all=run_all
+            )
+            health_records.extend(disabled_records)
 
             specs = [(name, module, func) for name, _src, module, func in enabled_entries]
             source_by_name = {name: src for name, src, _m, _f in enabled_entries}
