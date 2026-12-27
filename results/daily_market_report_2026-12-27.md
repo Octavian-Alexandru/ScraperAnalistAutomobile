@@ -1,16 +1,16 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 27 December 2026, 15:11  
-> **Univers Analizat:** 116,804 anunțuri istoric (2,509 active, dintre care 2,509 văzute în ultimele 7 zile)  
+> **Data Generării:** 27 December 2026, 20:29  
+> **Univers Analizat:** 117,393 anunțuri istoric (3,129 active, dintre care 3,129 văzute în ultimele 7 zile)  
 > **Platforme cu anunțuri în DB:** autouncle, autovit, cautimasina, bestauto, plusauto, olx, willhaben, otomoto, carzz, lajumate, autoscout24
 > ⚠️ **ATENȚIE:** au trecut 57 zile de la raportul precedent (>48h) — pipeline-ul a fost oprit sau a eșuat între timp.
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Piață:** `2,509`
-- **Total Înregistrări Istorice de Preț:** `119,181`
-- **Mașini cu Ieftiniri Înregistrate:** `2,253`
-- **Ieftiniri Majore (Ultimele 3 zile >= 200€):** `146`
+- **Anunțuri Active în Piață:** `3,129`
+- **Total Înregistrări Istorice de Preț:** `119,800`
+- **Mașini cu Ieftiniri Înregistrate:** `2,280`
+- **Ieftiniri Majore (Ultimele 3 zile >= 200€):** `174`
 
 ---
 
@@ -25,8 +25,8 @@
 | [Mazda CX-60](https://www.autovit.ro/autoturisme/anunt/mazda-cx-60-ID7HQ75i.html) | AUTOVIT | 32,990 € | 23,780 € | **-9,210 €** | -27.9% |
 | [Peugeot 2008 1.5 BlueHDI EAT8 STT Allu](https://www.autovit.ro/autoturisme/anunt/peugeot-2008-ver-1-5-bluehdi-eat8-stt-allure-pack-ID7HOs6d.html) | AUTOVIT | 16,998 € | 12,846 € | **-4,152 €** | -24.4% |
 | [Jeep Compass 2.0 M-Jet 4x4 AT Limited](https://www.autovit.ro/autoturisme/anunt/jeep-compass-ver-2-0-m-jet-4x4-at-limited-ID7HBPOt.html) | AUTOVIT | 16,775 € | 12,847 € | **-3,928 €** | -23.4% |
+| [Land Rover Range Rover Sport 3.0 I TDV](https://www.autovit.ro/autoturisme/anunt/land-rover-range-rover-sport-ver-3-0-i-tdv6-hse-dynamic-ID7HQN4s.html) | AUTOVIT | 22,300 € | 18,461 € | **-3,839 €** | -17.2% |
 | [Kia Stinger 2.2 CRDI AWD GT Line](https://www.autovit.ro/autoturisme/anunt/kia-stinger-ver-2-2-crdi-awd-gt-line-ID7GYiVq.html) | AUTOVIT | 29,999 € | 26,168 € | **-3,831 €** | -12.8% |
-| [DS Automobiles DS 4 1.2 PureTech 130 S](https://www.autovit.ro/autoturisme/anunt/ds-automobiles-dsa-ds4-ver-1-2-puretech-130-s-s-eat8-performance-line-plus-ID7HLcYN.html) | AUTOVIT | 19,497 € | 15,700 € | **-3,797 €** | -19.5% |
 
 ---
 
@@ -51,11 +51,11 @@
 ## 6. 🚢 Top Oportunități de Import (AT, PL) -> România
 | Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |
 |---|---|---|---|---|---|---|---|---|
+| **PL** | Hyundai Tucson 1.6 Turbo 2WD T | 12,402 € | 15,838 € | 815 € | **+2,621 €** | **+19.8%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/hyundai-tucson-ID6IneYI.html) |
 | **PL** | Peugeot 3008 | 13,531 € | 16,675 € | 815 € | **+2,329 €** | **+16.2%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/peugeot-3008-ID6IhLmB.html) |
-| **PL** | Opel Grandland | 13,079 € | 16,211 € | 815 € | **+2,317 €** | **+16.7%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/opel-grandland-ID6IndGV.html) |
 | **PL** | Honda Civic | 12,311 € | 15,430 € | 815 € | **+2,304 €** | **+17.6%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/honda-civic-ID6IiB98.html) |
 | **AT** | Ford Focus 1.0 EcoBoost | 10,990 € | 14,113 € | 845 € | **+2,278 €** | **+19.2%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/ford-focus-1-0-ecoboost-1834619400/) |
-| **PL** | Skoda Scala 1.0 TSI Style DSG | 13,531 € | 16,601 € | 815 € | **+2,255 €** | **+15.7%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/skoda-scala-ID6IgjiV.html) |
+| **AT** | Audi A3 *Apple Carplay* SB 1,6 | 11,750 € | 14,787 € | 845 € | **+2,192 €** | **+17.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/audi-a3-apple-carplay-sb-1-6-tdi-1290342219/) |
 
 ---
 
@@ -67,15 +67,15 @@
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
 | AutoUncle | ✅ OK | 100 | 0 | 7s | — |
-| Autovit | ✅ OK | 157 | 0 | 165s | — |
-| OLX | ✅ OK | 83 | 0 | 72s | — |
-| BestAuto | ✅ OK | 24 | 0 | 50s | — |
-| Plus-Auto | ✅ OK | 44 | 0 | 8s | — |
-| CarZZ | ✅ OK | 35 | 0 | 22s | — |
-| Lajumate | ✅ OK | 25 | 0 | 4s | — |
-| AutoScout24 | ✅ OK | 3 | 0 | 10s | — |
-| Willhaben (Austria) | ✅ OK | 149 | 0 | 11s | — |
-| Otomoto (Polonia) | ✅ OK | 160 | 0 | 104s | — |
+| Autovit | ✅ OK | 160 | 0 | 167s | — |
+| OLX | ✅ OK | 74 | 0 | 71s | — |
+| BestAuto | ✅ OK | 24 | 0 | 49s | — |
+| Plus-Auto | ✅ OK | 64 | 0 | 12s | — |
+| CarZZ | ✅ OK | 35 | 0 | 19s | — |
+| Lajumate | ✅ OK | 32 | 0 | 8s | — |
+| AutoScout24 | ✅ OK | 2 | 0 | 12s | — |
+| Willhaben (Austria) | ✅ OK | 148 | 0 | 11s | — |
+| Otomoto (Polonia) | ✅ OK | 160 | 0 | 105s | — |
 
 ---
 
