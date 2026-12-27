@@ -16,6 +16,8 @@ import sys
 import time
 import argparse
 import datetime
+import importlib
+import inspect
 import requests
 import joblib
 import pandas as pd
@@ -33,7 +35,8 @@ from db_helper import (
     get_new_listings_today,
     DB_PATH
 )
-from scraper_autoUncle import scrape_autouncle
+# Scraperele se importă leneș, izolat per platformă (vezi load_scraper_tasks),
+# ca un modul stricat să nu omoare tot pipeline-ul la pornire.
 
 
 def send_price_drop_alerts(drops_df: pd.DataFrame, min_drop_alert_eur: float = 500.0):
@@ -294,6 +297,54 @@ def send_arbitrage_alerts(
         print(f"    [!] Eroare expediere alerte arbitraj: {e}")
 
 
+def load_scraper_tasks(specs):
+    """
+    Importă scraperele izolat, câte unul.
+
+    specs: listă de tupluri (nume_afisat, modul, functie).
+    Returnează (tasks, failures): tasks = [(nume, functie), ...] importate cu
+    succes; failures = [(nume, eroare), ...] pentru modulele care au picat la
+    import. Un scraper stricat nu mai blochează restul pipeline-ului.
+    """
+    tasks = []
+    failures = []
+    for name, module_name, func_name in specs:
+        try:
+            module = importlib.import_module(module_name)
+            tasks.append((name, getattr(module, func_name)))
+        except Exception as e:
+            print(f"    [!] {name}: import eșuat ({module_name}.{func_name}): {e}")
+            failures.append((name, e))
+    return tasks, failures
+
+
+def run_scraper_task(name, scraper_func, daily_mode=True, max_pages=5):
+    """
+    Rulează un singur scraper, izolat: orice excepție este prinsă și raportată,
+    niciodată propagată. Returnează (nume, numar_anunturi, eroare_sau_None).
+    """
+    t0 = time.time()
+    try:
+        print(f" -> [{name}] Pornire scraping...")
+        sig = inspect.signature(scraper_func)
+        kwargs = {}
+        if 'daily_mode' in sig.parameters:
+            kwargs['daily_mode'] = daily_mode
+        if 'max_pages' in sig.parameters:
+            kwargs['max_pages'] = max_pages
+        if 'early_stopping' in sig.parameters and 'daily_mode' not in sig.parameters:
+            kwargs['early_stopping'] = daily_mode
+        df_res = scraper_func(**kwargs)
+        count = len(df_res) if df_res is not None else 0
+        dur = time.time() - t0
+        print(f"    [OK] {name}: {count} anunturi procesate in {dur:.1f}s.")
+        return name, count, None
+    except Exception as e:
+        dur = time.time() - t0
+        print(f"    [!] Eroare {name} dupa {dur:.1f}s: {e}")
+        return name, 0, e
+
+
 def run_pipeline(
     daily_mode: bool = True,
     max_pages: int = 5,
@@ -374,95 +425,58 @@ def run_pipeline(
                 print(f"[!] Eroare AutoUncle Multi-Agent: {e}")
 
         else:
-            tasks = []
-            tasks.append(("AutoUncle", scrape_autouncle))
+            # Specificații (nume, modul, funcție): importul se face izolat,
+            # ca o platformă stricată să nu omoare tot run-ul.
+            specs = [("AutoUncle", "scraper_autoUncle", "scrape_autouncle")]
+            optional_specs = [
+                (run_autovit, "Autovit", "scraper_autovit", "scrape_autovit"),
+                (run_olx, "OLX", "scraper_olx", "scrape_olx"),
+                (run_cautimasina, "CautiMasina", "scraper_cautiMasina", "scrape_cautimasina"),
+                (run_bestauto, "BestAuto", "scraper_bestAuto", "scrape_bestauto"),
+                (run_plusauto, "Plus-Auto", "scraper_plusAuto", "scrape_plusauto"),
+                (run_carzz, "CarZZ", "scraper_CarZZ", "scrape_carzz"),
+                (run_mobile_de, "Mobile.de (Germania)", "scraper_mobile_de", "scrape_mobile_de"),
+                (run_lajumate, "Lajumate", "scraper_lajumate", "scrape_lajumate"),
+                (run_publi24, "Publi24", "scraper_publi24", "scrape_publi24"),
+                (run_tiriac, "Tiriac Auto", "scraper_tiriac_auto", "scrape_tiriac_auto"),
+                (run_autoscout24, "AutoScout24", "scraper_autoscout24", "scrape_autoscout24"),
+                (run_willhaben, "Willhaben (Austria)", "scraper_willhaben", "scrape_willhaben"),
+                (run_otomoto, "Otomoto (Polonia)", "scraper_otomoto", "scrape_otomoto"),
+            ]
+            specs.extend(
+                (name, module, func)
+                for enabled, name, module, func in optional_specs
+                if run_all or enabled
+            )
 
-            if run_all or run_autovit:
-                from scraper_autovit import scrape_autovit
-                tasks.append(("Autovit", scrape_autovit))
-
-            if run_all or run_olx:
-                from scraper_olx import scrape_olx
-                tasks.append(("OLX", scrape_olx))
-
-            if run_all or run_cautimasina:
-                from scraper_cautiMasina import scrape_cautimasina
-                tasks.append(("CautiMasina", scrape_cautimasina))
-
-            if run_all or run_bestauto:
-                from scraper_bestAuto import scrape_bestauto
-                tasks.append(("BestAuto", scrape_bestauto))
-
-            if run_all or run_plusauto:
-                from scraper_plusAuto import scrape_plusauto
-                tasks.append(("Plus-Auto", scrape_plusauto))
-
-            if run_all or run_carzz:
-                from scraper_CarZZ import scrape_carzz
-                tasks.append(("CarZZ", scrape_carzz))
-
-            if run_all or run_mobile_de:
-                from scraper_mobile_de import scrape_mobile_de
-                tasks.append(("Mobile.de (Germania)", scrape_mobile_de))
-
-            if run_all or run_lajumate:
-                from scraper_lajumate import scrape_lajumate
-                tasks.append(("Lajumate", scrape_lajumate))
-
-            if run_all or run_publi24:
-                from scraper_publi24 import scrape_publi24
-                tasks.append(("Publi24", scrape_publi24))
-
-            if run_all or run_tiriac:
-                from scraper_tiriac_auto import scrape_tiriac_auto
-                tasks.append(("Tiriac Auto", scrape_tiriac_auto))
-
-            if run_all or run_autoscout24:
-                from scraper_autoscout24 import scrape_autoscout24
-                tasks.append(("AutoScout24", scrape_autoscout24))
-
-            if run_all or run_willhaben:
-                from scraper_willhaben import scrape_willhaben
-                tasks.append(("Willhaben (Austria)", scrape_willhaben))
-
-            if run_all or run_otomoto:
-                from scraper_otomoto import scrape_otomoto
-                tasks.append(("Otomoto (Polonia)", scrape_otomoto))
-
-            import inspect
-
-            def execute_scraper(name, scraper_func):
-                t0 = time.time()
-                try:
-                    print(f" -> [{name}] Pornire scraping...")
-                    sig = inspect.signature(scraper_func)
-                    kwargs = {}
-                    if 'daily_mode' in sig.parameters:
-                        kwargs['daily_mode'] = daily_mode
-                    if 'max_pages' in sig.parameters:
-                        kwargs['max_pages'] = max_pages
-                    if 'early_stopping' in sig.parameters and 'daily_mode' not in sig.parameters:
-                        kwargs['early_stopping'] = daily_mode
-                    df_res = scraper_func(**kwargs)
-                    dur = time.time() - t0
-                    print(f"    [OK] {name}: {len(df_res)} anunturi procesate in {dur:.1f}s.")
-                    return name, len(df_res), None
-                except Exception as e:
-                    dur = time.time() - t0
-                    print(f"    [!] Eroare {name} dupa {dur:.1f}s: {e}")
-                    return name, 0, e
+            tasks, import_failures = load_scraper_tasks(specs)
+            scraper_results = [(name, 0, err) for name, err in import_failures]
 
             if parallel and len(tasks) > 1:
                 from concurrent.futures import ThreadPoolExecutor
                 workers = min(len(tasks), 4)
                 print(f"[*] Rulare CONCURENTA activa ({workers} thread-uri paralele)...")
                 with ThreadPoolExecutor(max_workers=workers) as executor:
-                    futures = [executor.submit(execute_scraper, name, fn) for name, fn in tasks]
+                    futures = [
+                        executor.submit(run_scraper_task, name, fn, daily_mode, max_pages)
+                        for name, fn in tasks
+                    ]
                     for fut in futures:
-                        fut.result()
+                        scraper_results.append(fut.result())
             else:
                 for name, fn in tasks:
-                    execute_scraper(name, fn)
+                    scraper_results.append(
+                        run_scraper_task(name, fn, daily_mode, max_pages)
+                    )
+
+            ok_scrapers = [r for r in scraper_results if r[2] is None]
+            failed_scrapers = [r for r in scraper_results if r[2] is not None]
+            print(
+                f"[*] Sumar scrapere: {len(ok_scrapers)} OK, "
+                f"{len(failed_scrapers)} eșuate"
+                + (f" ({', '.join(r[0] for r in failed_scrapers)})" if failed_scrapers else "")
+                + f" | total anunțuri procesate: {sum(r[1] for r in ok_scrapers)}"
+            )
 
     else:
         print("\n[ETAPA 1/4] Scraping ignorat conform parametrului --skip-scraping.")
