@@ -259,7 +259,10 @@ class TestApiImportEndpoints:
         resp = client.get("/api/v1/import/top-deals?min_profit_eur=500&limit=5")
         assert resp.status_code == 200
         data = resp.json()
-        deals = data.get("results") or data.get("deals")
+        # Lista goală este un răspuns valid (nicio oportunitate peste prag);
+        # nu folosi `or`, pentru că [] este falsy și ar masca răspunsul corect.
+        deals = data["results"] if "results" in data else data.get("deals")
         assert deals is not None
         assert isinstance(deals, list)
+        assert data["count"] == len(deals)
 
