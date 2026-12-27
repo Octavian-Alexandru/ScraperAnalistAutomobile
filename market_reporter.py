@@ -62,6 +62,19 @@ _HEALTH_STATUS_LABELS = {
 }
 
 
+def import_price_basis_label(row) -> str:
+    """Baza prețului RO estimat: comparabile stricte sau model ML.
+
+    comparable_count=0 nu înseamnă „0 comparabile" ca dovadă, ci că
+    prețul vine din modelul ML (fallback) — raportul trebuie s-o spună.
+    """
+    try:
+        n_comp = int(row.get('comparable_count') or 0)
+    except (TypeError, ValueError):
+        n_comp = 0
+    return f"{n_comp} comparabile" if n_comp > 0 else "model ML"
+
+
 def format_scraper_health_section(health_records) -> list:
     """Secțiunea Markdown cu sănătatea per platformă (ultima rulare)."""
     lines = ["\n---\n", "## 7. 🩺 Sănătate Scrapere (ultima rulare)"]
@@ -243,17 +256,18 @@ def generate_daily_market_report(
             countries = ", ".join(sorted(df_import['origin_country'].astype(str).unique()))
             md_lines.append("\n---\n")
             md_lines.append(f"## 6. 🚢 Top Oportunități de Import ({countries}) -> România")
-            header = "| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Comparabile RO | Link |"
+            header = "| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |"
             sep = "|---|---|---|---|---|---|---|---|---|"
 
             def _import_row(r):
                 t = str(r['title'])[:30]
                 url_str = f"[Vezi Oferta]({r['url']})" if r.get('url') else "N/A"
+                basis = import_price_basis_label(r)
                 return (
                     f"| **{r['origin_country']}** | {t} | {r['foreign_price_eur']:,.0f} € "
                     f"| {r['estimated_ro_price_eur']:,.0f} € | {r['import_expenses_eur']:,.0f} € "
                     f"| **+{r['net_profit_eur']:,.0f} €** | **+{r['roi_pct']:.1f}%** "
-                    f"| {int(r.get('comparable_count') or 0)} | {url_str} |"
+                    f"| {basis} | {url_str} |"
                 )
 
             if "needs_manual_review" in df_import.columns:

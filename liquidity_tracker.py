@@ -21,6 +21,13 @@ from db_helper import get_connection, DB_PATH
 # înainte, segmente cu 5 anunțuri proaspete ieșeau „1 zi, 99/100".
 MIN_SOLD_OBSERVATIONS = 10
 INSUFFICIENT_TIER = "Date insuficiente"
+# Observațiile de o singură zi sunt artefact de paginare, nu vânzări:
+# anunțul e văzut o dată (first_seen == last_seen), apoi nu mai apare în
+# paginile scanate și e inactivat ulterior. Cu sute de astfel de rânduri,
+# mediana ieșea „1 zi, 99/100" chiar și cu eșantion mare (27.12.2026).
+# Mediana se calculează doar pe anunțuri văzute în cel puțin două zile
+# distincte (durată observată > 1 zi).
+MIN_OBSERVED_DAYS = 1.0
 
 
 def init_liquidity_table(db_path: str = DB_PATH):
@@ -89,7 +96,7 @@ def compute_and_update_liquidity(db_path: str = DB_PATH) -> int:
     df['first_dt'] = pd.to_datetime(df['first_seen'], errors='coerce')
     df['last_dt'] = pd.to_datetime(df['last_seen'], errors='coerce')
     df['days_on_market'] = (df['last_dt'] - df['first_dt']).dt.total_seconds() / 86400.0
-    df['days_on_market'] = df['days_on_market'].clip(lower=1.0)
+    df['days_on_market'] = df['days_on_market'].clip(lower=0.0)
 
     # Categorizare pe intervale de an (ex: 2010-2015, 2016-2020, 2021-2026)
     def get_year_range(yr):
@@ -110,12 +117,16 @@ def compute_and_update_liquidity(db_path: str = DB_PATH) -> int:
             continue
 
         active_cnt = int((group['is_active'] == 1).sum())
-        inactive_cnt = int((group['is_active'] == 0).sum())
 
         # Timpul de vânzare se măsoară DOAR pe anunțurile inactive (vândute/
-        # retrase). Înainte intrau și cele active proaspete, cu days_on_market
-        # tăiat la 1 zi — de aici mediane de „1 zi" și scoruri de 99/100.
-        sold = group[group['is_active'] == 0]
+        # retrase) văzute în cel puțin două zile distincte. Anunțurile de o
+        # singură zi sunt artefact de paginare (văzute o dată, apoi ieșite
+        # din paginile scanate), nu vânzări fulger — ele dominau mediana.
+        sold = group[
+            (group['is_active'] == 0)
+            & (group['days_on_market'] > MIN_OBSERVED_DAYS)
+        ]
+        inactive_cnt = int(len(sold))
         avg_price = float(group['price_eur'].mean())
 
         if inactive_cnt < MIN_SOLD_OBSERVATIONS:
