@@ -149,6 +149,12 @@ def estimate_maintenance_cost(
     else:
         factor_ambreiaj = 0.25
 
+    # La cutie automată, schimbul de ulei mecatronică (la ~60.000 km) e
+    # probabil necesar chiar și la rulaj mic, deci factorul nu coboară
+    # sub 0.50. (Înainte, is_auto era calculat dar nefolosit.)
+    if is_auto:
+        factor_ambreiaj = max(factor_ambreiaj, 0.50)
+
     # 4. Sistem frânare (discuri + plăcuțe)
     if km > 120000 or car_age >= 5:
         factor_frane = 0.80
