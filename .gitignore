@@ -63,3 +63,13 @@ desktop.ini
 data/backups/
 data/alerts_outbox.jsonl
 data/recovery_buffer.jsonl
+
+# Artefacte generate local / de teste
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+logs/
+analysis/
+data/car_images/
+*.db-wal
+*.db-shm
