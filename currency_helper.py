@@ -15,7 +15,8 @@ import requests
 
 from logger_config import logger
 
-FX_CACHE_PATH = os.path.join("data", "fx_cache.json")
+# Suprascriptibil prin mediu (teste izolate); implicit data/fx_cache.json.
+FX_CACHE_PATH = os.environ.get("FX_CACHE_PATH") or os.path.join("data", "fx_cache.json")
 DEFAULT_RATES = {
     "EUR": 5.09,
     "USD": 4.75,

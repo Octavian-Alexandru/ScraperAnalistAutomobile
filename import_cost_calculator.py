@@ -35,7 +35,8 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
 import datetime
 from typing import Dict, Any, Optional
 
-CONFIG_FILE_PATH = os.path.join("data", "import_config.json")
+# Suprascriptibil prin mediu (teste izolate); implicit data/import_config.json.
+CONFIG_FILE_PATH = os.environ.get("IMPORT_CONFIG_PATH") or os.path.join("data", "import_config.json")
 
 # Distanțe medii (km) de la centre auto majore până în România (București/Arad mediat)
 DEFAULT_DISTANCES_KM = {

@@ -11,9 +11,11 @@ import os
 import sqlite3
 import datetime
 import pandas as pd
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 
-DB_PATH = os.path.join("data", "cars.db")
+# Calea bazei de date poate fi suprascrisă prin variabila de mediu DB_PATH
+# (folosit de teste pentru izolare față de baza reală; implicit rămâne data/cars.db).
+DB_PATH = os.environ.get("DB_PATH") or os.path.join("data", "cars.db")
 CURS_EUR = 5.09  # Curs RON -> EUR
 
 
@@ -167,7 +169,6 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
     drain_recovery_buffer_if_needed(db_path)
     init_db(db_path)
     now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    today_date = datetime.datetime.now().strftime("%Y-%m-%d")
 
     df = new_df.copy()
 
