@@ -14,7 +14,7 @@ import sys
 import time
 import random
 import threading
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 import requests
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

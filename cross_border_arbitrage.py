@@ -16,7 +16,6 @@ Acest modul realizează:
 
 import os
 import sys
-import sqlite3
 from typing import Dict, Any, List, Optional
 import pandas as pd
 
@@ -27,7 +26,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
         pass
 
 from db_helper import DB_PATH, get_connection
-from import_cost_calculator import calculate_import_costs, load_import_config
+from import_cost_calculator import calculate_import_costs
 from logger_config import logger
 
 # Costuri standard implicite pentru compatibilitate

@@ -12,7 +12,7 @@ import sys
 import shutil
 import sqlite3
 import datetime
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     try:

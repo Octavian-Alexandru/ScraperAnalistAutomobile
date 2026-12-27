@@ -13,13 +13,12 @@ Extrage date direct din structura JSON structurată (Next.js __NEXT_DATA__ / urq
   vânzător, TVA deductibil, CEPiK verified, locație, link, country='PL'
 """
 
-import os
 import sys
 import json
 import time
 import random
 import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 import pandas as pd
 from bs4 import BeautifulSoup
 import cloudscraper
@@ -30,7 +29,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import save_scraped_data, get_known_car_ids_and_prices, DB_PATH
+from db_helper import save_scraped_data, get_known_car_ids_and_prices
 from currency_helper import convert_to_eur
 from logger_config import logger
 

@@ -14,8 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from main import parse_car_title, infer_fuel_type, infer_engine_size
 from maintenance_estimator import estimate_maintenance_cost, calculate_net_profit, get_brand_tier
 from deal_scorer import compute_deal_score
-from liquidity_tracker import get_model_liquidity
-from vin_checker import extract_vin_from_text, decode_vin, validate_vin_checksum
+from vin_checker import extract_vin_from_text, decode_vin
 from cross_border_arbitrage import estimate_german_market_price, analyze_cross_border_deal
 from visual_analyzer import analyze_listing_visuals
 
@@ -137,7 +136,6 @@ class TestVisualAnalyzer:
 
 class TestApiIntegration:
     def test_api_health(self):
-        import pytest
         try:
             from fastapi.testclient import TestClient
             from api import app
@@ -150,7 +148,6 @@ class TestApiIntegration:
         assert res.json()["status"] == "healthy"
 
     def test_api_estimate(self):
-        import pytest
         try:
             from fastapi.testclient import TestClient
             from api import app

@@ -9,9 +9,7 @@ Script de migrare rapida din 'data/raw_listings_old.xlsx' in baza de date SQLite
 
 import os
 import time
-import urllib.parse
 import pandas as pd
-import sqlite3
 from db_helper import init_db, get_connection, normalize_price_eur, DB_PATH
 
 EXCEL_FILE = os.path.join("data", "raw_listings_old.xlsx")

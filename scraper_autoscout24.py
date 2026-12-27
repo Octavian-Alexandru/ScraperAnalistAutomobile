@@ -9,15 +9,10 @@ Implementează:
 5. Integrare cu cross_border_arbitrage.py pentru delta RO vs EU
 """
 
-import os
 import sys
 import re
-import time
 import hashlib
-import random
-import datetime
 from typing import Dict, Any, List, Optional
-import requests
 import pandas as pd
 from bs4 import BeautifulSoup
 
@@ -279,7 +274,7 @@ class AutoScout24Scraper(BaseScraper):
                 if not cards:
                     consecutive_empty += 1
                     if consecutive_empty >= 3:
-                        logger.warning(f"[AutoScout24] 3 pagini consecutive fără card-uri. Oprim.")
+                        logger.warning("[AutoScout24] 3 pagini consecutive fără card-uri. Oprim.")
                         break
                     continue
 

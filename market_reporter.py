@@ -16,8 +16,6 @@ import os
 import sys
 import datetime
 import requests
-import pandas as pd
-from typing import Dict, Any, Optional
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     try:
@@ -108,18 +106,18 @@ def generate_daily_market_report(
 
     # CONSTRUIRE RAPORT MARKDOWN
     md_lines = [
-        f"# 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)",
+        "# 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)",
         f"> **Data Generării:** {today_display}  ",
         f"> **Univers Analizat:** {stats['total_listings']:,} anunțuri ({stats['active_listings']:,} active)  ",
         f"> **Platforme Monitorizate:** {', '.join(stats['sources'].keys())}",
-        f"\n---\n",
-        f"## 1. 📈 Tablou de Bord Global (Sinteză)",
+        "\n---\n",
+        "## 1. 📈 Tablou de Bord Global (Sinteză)",
         f"- **Anunțuri Active în Piață:** `{stats['active_listings']:,}`",
         f"- **Total Înregistrări Istorice de Preț:** `{stats['total_price_records']:,}`",
         f"- **Mașini cu Ieftiniri Înregistrate:** `{stats['cars_with_price_drops']:,}`",
         f"- **Ieftiniri Majore (Ultimele 3 zile >= 200€):** `{len(drops_df):,}`",
-        f"\n---\n",
-        f"## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)"
+        "\n---\n",
+        "## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)"
     ]
 
     if arbitrage_deals:
@@ -133,8 +131,8 @@ def generate_daily_market_report(
     else:
         md_lines.append("*Nu s-au înregistrat oportunități noi de arbitraj peste pragul critic în acest interval.*")
 
-    md_lines.append(f"\n---\n")
-    md_lines.append(f"## 3. 🔻 Top Scăderi Majore de Preț (Recente)")
+    md_lines.append("\n---\n")
+    md_lines.append("## 3. 🔻 Top Scăderi Majore de Preț (Recente)")
     if not drops_df.empty:
         md_lines.append("| Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |")
         md_lines.append("|---|---|---|---|---|---|")
@@ -147,8 +145,8 @@ def generate_daily_market_report(
     else:
         md_lines.append("*Nu s-au înregistrat scăderi recente peste 200 €.*")
 
-    md_lines.append(f"\n---\n")
-    md_lines.append(f"## 4. 🚀 Top Modele cu Cea Mai Mare Lichiditate (Viteză Vânzare)")
+    md_lines.append("\n---\n")
+    md_lines.append("## 4. 🚀 Top Modele cu Cea Mai Mare Lichiditate (Viteză Vânzare)")
     if not top_liquid.empty:
         md_lines.append("| Marcă | Model | Segment An | Zile Mediane Vânzare | Cerere / Status | Scor Lichiditate |")
         md_lines.append("|---|---|---|---|---|---|")
@@ -160,8 +158,8 @@ def generate_daily_market_report(
         md_lines.append("*Date lichiditate în curs de calcul.*")
 
     if not cross_matches.empty:
-        md_lines.append(f"\n---\n")
-        md_lines.append(f"## 5. 🎯 Oportunități Cross-Platform (Aceeași Mașină la Prețuri Diferite)")
+        md_lines.append("\n---\n")
+        md_lines.append("## 5. 🎯 Oportunități Cross-Platform (Aceeași Mașină la Prețuri Diferite)")
         md_lines.append("| Mașină | Sursă Ieftină | Preț Minim | Sursă Scumpă | Preț Maxim | Diferență Profitabilă |")
         md_lines.append("|---|---|---|---|---|---|")
         for _, r in cross_matches.head(5).iterrows():
@@ -175,8 +173,8 @@ def generate_daily_market_report(
         from cross_border_arbitrage import find_top_import_arbitrage_deals
         df_import = find_top_import_arbitrage_deals(db_path=db_path, min_profit_eur=1200.0, min_roi_pct=10.0, limit=5)
         if not df_import.empty:
-            md_lines.append(f"\n---\n")
-            md_lines.append(f"## 6. 🚢 Top Oportunități de Import Vest -> România (Germania, Austria, Olanda)")
+            md_lines.append("\n---\n")
+            md_lines.append("## 6. 🚢 Top Oportunități de Import Vest -> România (Germania, Austria, Olanda)")
             md_lines.append("| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Link |")
             md_lines.append("|---|---|---|---|---|---|---|---|")
             for _, r in df_import.iterrows():
@@ -188,8 +186,8 @@ def generate_daily_market_report(
     except Exception:
         pass
 
-    md_lines.append(f"\n---\n")
-    md_lines.append(f"*Raport generat de motorul ScraperAnalistAutomobile. Utilizați pentru decizii informate de flipping și arbitraj auto.*")
+    md_lines.append("\n---\n")
+    md_lines.append("*Raport generat de motorul ScraperAnalistAutomobile. Utilizați pentru decizii informate de flipping și arbitraj auto.*")
 
     report_content = "\n".join(md_lines)
     report_filename = os.path.join(output_dir, f"daily_market_report_{today_str}.md")

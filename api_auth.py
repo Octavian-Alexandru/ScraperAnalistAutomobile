@@ -11,15 +11,13 @@ Implementează:
 
 import os
 import sys
-import time
 import hashlib
 import secrets
 import sqlite3
 import datetime
 from typing import Dict, Any, Optional, Tuple
-from functools import wraps
 
-from fastapi import Header, HTTPException, Request, Depends
+from fastapi import HTTPException, Request, Depends
 from fastapi.security import APIKeyHeader
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

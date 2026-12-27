@@ -14,11 +14,10 @@ Nivel 5: Medie Segmentică Globală pe categorii de vechime
 
 import os
 import sys
-import sqlite3
 import joblib
 import pandas as pd
 import numpy as np
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     try:

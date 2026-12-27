@@ -14,15 +14,12 @@ Include:
 import os
 import streamlit as st
 import pandas as pd
-import numpy as np
 import plotly.express as px
 import joblib
 
-from db_helper import get_price_drops, get_db_stats, DB_PATH
-from maintenance_estimator import calculate_net_profit, estimate_maintenance_cost
+from db_helper import get_price_drops, DB_PATH
 from deal_scorer import compute_deal_score
 from cross_border_arbitrage import analyze_cross_border_deal
-from liquidity_tracker import get_model_liquidity
 
 st.set_page_config(page_title="Radar Comercial Auto", layout="wide", page_icon="💸")
 
@@ -217,7 +214,7 @@ with tab1:
         r1, r2, r3, r4, r5 = st.columns(5)
         r1.metric("Valoare Reală ML", f"{predicted_price:,.0f} €")
         r2.metric("Preț Vânzător", f"{pret_cerut:,.0f} €")
-        r3.metric("Cost Recondiționare", f"{fin['maintenance_cost']:,.0f} €", f"Piese + Manoperă")
+        r3.metric("Cost Recondiționare", f"{fin['maintenance_cost']:,.0f} €", "Piese + Manoperă")
         r4.metric("Profit NET Real", f"{fin['net_profit_margin']:+,.0f} €", f"ROI: {fin['net_roi_pct']}%")
         r5.metric("Deal Score", f"{deal_info['deal_score']} / 100", deal_info['badge'])
 

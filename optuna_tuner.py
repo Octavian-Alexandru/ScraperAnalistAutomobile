@@ -11,15 +11,14 @@ Implementează:
 
 import os
 import sys
-import time
 import json
 import datetime
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, Tuple, Optional
+from typing import Dict, Any
 
-from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
@@ -91,7 +90,6 @@ def run_optuna_tuning(
     best_score = -np.inf
     best_model_name = ""
     best_params = {}
-    best_pipeline = None
 
     experiment_log = {
         "started_at": datetime.datetime.now().isoformat(),

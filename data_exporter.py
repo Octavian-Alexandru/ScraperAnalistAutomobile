@@ -13,9 +13,8 @@ import os
 import sys
 import json
 import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 import pandas as pd
-import numpy as np
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     try:
@@ -207,7 +206,6 @@ def export_market_report(
         return ""
 
     # Agregare pe (Brand, Model, Year)
-    agg_cols = {'price_eur': ['median', 'mean', 'min', 'max', 'count', 'std']}
     if 'price' in df.columns and 'price_eur' not in df.columns:
         df['price_eur'] = df['price']
 

@@ -1,0 +1,14 @@
+# Configurație unelte de dezvoltare. Codul rulează pe Python 3.11 (CI) / 3.12 (local).
+# Nu e un pachet instalabil — fișierul servește doar pentru ruff și pytest.
+
+[tool.ruff]
+target-version = "py311"
+exclude = [".venv", "unused", "cache_data", "results", "data", "models"]
+
+[tool.ruff.lint]
+# F = erori pyflakes (importuri/nume nefolosite sau nedefinite), E9 = sintaxă.
+# Restul stilului rămâne neschimbat intenționat, ca să nu producem diff-uri masive.
+select = ["F", "E9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

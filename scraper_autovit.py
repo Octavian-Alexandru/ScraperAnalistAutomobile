@@ -6,10 +6,8 @@ Scraper optimizat pentru Autovit.ro
 - Salveaza direct in SQLite prin `db_helper.save_scraped_data`.
 """
 
-import os
 import time
 import random
-import re
 import argparse
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List

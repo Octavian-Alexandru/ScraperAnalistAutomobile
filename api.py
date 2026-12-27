@@ -8,13 +8,11 @@ Documentație interactivă automată disponibilă la:
 - ReDoc:      http://localhost:8000/redoc
 """
 
-import os
 import sys
 import datetime
-from typing import Dict, Any, List, Optional
-import pandas as pd
+from typing import Optional
 from pydantic import BaseModel, Field
-from fastapi import FastAPI, HTTPException, Query, Depends
+from fastapi import FastAPI, Query, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
@@ -23,14 +21,13 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import get_db_stats, get_price_drops, get_all_listings_df, DB_PATH
+from db_helper import get_db_stats, get_price_drops
 from deal_scorer import compute_deal_score
-from maintenance_estimator import estimate_maintenance_cost, calculate_net_profit
 from liquidity_tracker import get_model_liquidity, get_top_liquid_models
 from seller_intelligence import get_seller_profile
 from watchlist_manager import add_watchlist_rule, get_all_watchlists
-from api_auth import verify_api_key, generate_api_key, get_all_api_keys, deactivate_api_key, get_usage_stats
-from data_exporter import get_market_valuation, calculate_residual_value, export_market_report
+from api_auth import verify_api_key, generate_api_key, get_all_api_keys, get_usage_stats
+from data_exporter import get_market_valuation, calculate_residual_value
 from deduplicator import get_top_spreads
 
 app = FastAPI(

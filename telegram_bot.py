@@ -19,9 +19,7 @@ import os
 import sys
 import re
 import time
-import datetime
 import requests
-from typing import Dict, Any, Optional
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     try:
@@ -29,9 +27,8 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import get_db_stats, get_price_drops, DB_PATH
+from db_helper import get_db_stats, get_price_drops
 from deal_scorer import compute_deal_score
-from maintenance_estimator import calculate_net_profit
 
 
 def send_tg_message(token: str, chat_id: str, text: str, parse_mode: str = "Markdown") -> bool:
@@ -117,7 +114,6 @@ def handle_check_command(args: list) -> str:
         fuel_type=fuel
     )
     pred_price = val_res["predicted_price_eur"]
-    engine_details = val_res["model_details"]
 
     ds = compute_deal_score(
         predicted_market_price=pred_price,
@@ -316,7 +312,7 @@ def run_telegram_polling():
         print("[!] TELEGRAM_BOT_TOKEN nu este setat în mediul de execuție.")
         return
 
-    print(f"[*] Pornim botul Telegram în mod polling...")
+    print("[*] Pornim botul Telegram în mod polling...")
     offset = None
     while True:
         try:
@@ -337,6 +333,7 @@ def run_telegram_polling():
                         reply = process_message(text)
                         send_tg_message(token, str(chat_id), reply)
         except Exception as e:
+            print(f"[!] Eroare polling Telegram: {e}")
             time.sleep(3)
 
 

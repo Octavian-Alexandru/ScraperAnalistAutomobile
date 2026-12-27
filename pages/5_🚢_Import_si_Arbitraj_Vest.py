@@ -9,9 +9,7 @@ Permite utilizatorului să:
 5. Ajusteze dinamic variabilele și tarifele de transport (combustibil, trailer, RAR)
 """
 
-import os
 import sys
-import datetime
 import pandas as pd
 import streamlit as st
 
@@ -27,14 +25,13 @@ st.set_page_config(
     layout="wide"
 )
 
-from db_helper import DB_PATH, get_connection
+from db_helper import DB_PATH
 from import_cost_calculator import (
     calculate_import_costs,
     load_import_config,
-    save_import_config,
-    DEFAULT_DISTANCES_KM
+    save_import_config
 )
-from cross_border_arbitrage import find_top_import_arbitrage_deals, analyze_cross_border_deal
+from cross_border_arbitrage import find_top_import_arbitrage_deals
 from negotiation_generator import (
     generate_german_negotiation_message,
     generate_english_negotiation_message,
@@ -222,7 +219,7 @@ with tab2:
     # Rezumat comparativ
     res_col1, res_col2 = st.columns(2)
     with res_col1:
-        st.error(f"### 🚗 1. Deplasare Personală (\"Pe roți\")")
+        st.error("### 🚗 1. Deplasare Personală (\"Pe roți\")")
         st.metric("Total Cheltuieli Deplasare", f"{res_p['total_cost_eur']:,.0f} €", f"{res_p['km_added_to_car']} km parcurși")
         st.write(f"⏱️ **Timp pe drum:** {res_p['days_spent']} zile")
         df_p = pd.DataFrame([
@@ -238,7 +235,7 @@ with tab2:
         st.dataframe(df_p, hide_index=True, use_container_width=True)
 
     with res_col2:
-        st.success(f"### 🚚 2. Transport pe Platformă (TIR Autorizat)")
+        st.success("### 🚚 2. Transport pe Platformă (TIR Autorizat)")
         st.metric("Total Cheltuieli Platformă", f"{res_t['total_cost_eur']:,.0f} €", "0 km adăugați mașinii")
         st.write("⏱️ **Timp pe drum:** 0 zile pierdute")
         df_t = pd.DataFrame([

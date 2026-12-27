@@ -15,11 +15,9 @@ Proiectat pentru:
 4. Cloudflare Bypass automat prin `cloudscraper` pe domenii protejate
 """
 
-import os
 import sys
 import time
 import random
-import datetime
 from typing import Dict, Any, List, Optional, Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd

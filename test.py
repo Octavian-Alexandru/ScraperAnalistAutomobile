@@ -27,9 +27,9 @@ def analizeaza_modele():
             # Extragem toate modelele unice pentru brandul curent
             modele_unice = sorted(df[df['Brand'] == brand]['Model'].unique())
 
-            header = f"\n========================================\n"
+            header = "\n========================================\n"
             header += f"🚗 MARCA: {brand} ({len(modele_unice)} variante de model listate)\n"
-            header += f"========================================\n"
+            header += "========================================\n"
 
             f.write(header)
 

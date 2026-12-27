@@ -9,10 +9,8 @@ Analizează comportamentul vânzătorilor din SQLite:
 """
 
 import sys
-import re
-import datetime
 import pandas as pd
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 from db_helper import get_connection, DB_PATH
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

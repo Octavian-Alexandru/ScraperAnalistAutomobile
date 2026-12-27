@@ -6,17 +6,14 @@ Scraper optimizat pentru BestAuto.ro
 - Salveaza direct in SQLite prin `db_helper.save_scraped_data`.
 """
 
-import os
 import time
 import random
-import re
 import argparse
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
 import pandas as pd
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 
 # --- Configurare ---

@@ -7,8 +7,6 @@ Teste unitare complete pentru modulul de import și arbitraj cross-border:
 4. db_helper.py (persistență country și engine_size)
 """
 
-import os
-import pytest
 import pandas as pd
 from import_cost_calculator import calculate_import_costs, load_import_config, get_country_region_key
 from scraper_willhaben import parse_willhaben_item

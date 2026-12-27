@@ -11,13 +11,12 @@ Extrage datele direct din payload-ul JSON structurat (__NEXT_DATA__) pentru prec
 - car_id, titlu, pret (EUR), an, km, combustibil, capacitate cilindrica, dealer/privat, locatie, url, country='AT'
 """
 
-import os
 import sys
 import json
 import time
 import random
 import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 import pandas as pd
 from bs4 import BeautifulSoup
 import cloudscraper
@@ -28,7 +27,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import save_scraped_data, get_known_car_ids_and_prices, DB_PATH
+from db_helper import save_scraped_data, get_known_car_ids_and_prices
 from logger_config import logger
 
 BASE_URL = "https://www.willhaben.at"

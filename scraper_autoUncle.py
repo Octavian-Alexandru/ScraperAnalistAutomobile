@@ -7,7 +7,6 @@ Scraper optimizat pentru AutoUncle.ro
 - Salveaza direct in SQLite prin `db_helper.save_scraped_data`.
 """
 
-import os
 import time
 import random
 import re

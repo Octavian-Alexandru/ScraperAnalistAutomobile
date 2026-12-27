@@ -13,10 +13,6 @@ Verifică funcționarea corectă și reziliența în condiții de eroare/lipsă 
 """
 
 import os
-import json
-import pytest
-import pandas as pd
-from bs4 import BeautifulSoup
 
 
 class TestNetworkAndParsingFallbacks:

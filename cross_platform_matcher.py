@@ -8,7 +8,6 @@ Permite identificarea imediată a celei mai mici oferte fără căutare manuală
 
 import sys
 import pandas as pd
-from typing import List, Dict, Any, Optional
 from db_helper import get_connection, DB_PATH
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

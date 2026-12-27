@@ -11,13 +11,11 @@ Implementează:
 
 import os
 import sys
-import base64
 import smtplib
-import sqlite3
 import datetime
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 import pandas as pd
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

@@ -2,7 +2,6 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-import re
 import os
 
 INPUT_FILE = "unused/raw_listings_old.xlsx"

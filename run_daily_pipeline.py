@@ -18,7 +18,6 @@ import argparse
 import datetime
 import importlib
 import inspect
-import requests
 import joblib
 import pandas as pd
 
@@ -258,7 +257,6 @@ def send_arbitrage_alerts(
             title = str(r['title']).strip()
             p = r['price_eur']
             pred = r['predicted_price']
-            profit = r['profit_margin']
             net_p = r['net_profit']
             maint = r['maint_cost']
             score = r['deal_score']
@@ -488,6 +486,7 @@ def run_pipeline(
     try:
         days_thresh = 14 if not daily_mode else 30
         inactive_marked = mark_inactive_listings(days_threshold=days_thresh)
+        print(f"    Anunturi marcate inactive:  {inactive_marked}")
         # Optimizare indexuri si WAL checkpoint
         from db_optimizer import optimize_database
         optimize_database(DB_PATH)

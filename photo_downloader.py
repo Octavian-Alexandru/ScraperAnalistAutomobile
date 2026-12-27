@@ -9,9 +9,8 @@ Descărcător automat de fotografii auto și procesare imagini.
 
 import os
 import sys
-import hashlib
 import requests
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from io import BytesIO
@@ -22,7 +21,6 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from logger_config import logger
 
 IMAGES_BASE_DIR = os.path.join("data", "car_images")
 

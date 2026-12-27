@@ -11,11 +11,9 @@ Niveluri de lichiditate (Rotație Capital):
 - 🔴 Greu Vandabil: > 65 zile (risc ridicat de capital blocat)
 """
 
-import os
-import sqlite3
 import datetime
 import pandas as pd
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from db_helper import get_connection, DB_PATH
 
 

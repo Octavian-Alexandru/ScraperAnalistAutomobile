@@ -10,11 +10,9 @@ Implementează:
 5. UI helper: returnează un card unificat cu toate prețurile side by side
 """
 
-import os
 import sys
-import sqlite3
 import datetime
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, Optional
 import pandas as pd
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

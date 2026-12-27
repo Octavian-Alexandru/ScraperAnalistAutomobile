@@ -11,7 +11,7 @@ Urmărește fiecare rulare de scraper:
 import sys
 import datetime
 import pandas as pd
-from typing import Dict, Any, List, Optional
+from typing import Optional
 from db_helper import get_connection, DB_PATH
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':

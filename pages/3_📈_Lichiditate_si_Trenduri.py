@@ -2,10 +2,8 @@ import os
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 
-from db_helper import DB_PATH
-from liquidity_tracker import get_top_liquid_models, get_model_liquidity
+from liquidity_tracker import get_top_liquid_models
 from price_trend_analyzer import analyze_model_price_trend, get_market_wide_trends
 
 st.set_page_config(page_title="Lichiditate & Trenduri Preț", layout="wide", page_icon="📈")

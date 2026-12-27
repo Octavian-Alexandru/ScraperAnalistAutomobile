@@ -1,10 +1,9 @@
 import os
-import datetime
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from db_helper import get_price_history, DB_PATH
+from db_helper import get_price_history
 
 st.set_page_config(page_title="Analiză Ofertă", layout="wide", page_icon="📊")
 
