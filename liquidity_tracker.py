@@ -16,6 +16,12 @@ import pandas as pd
 from typing import Dict, Any, Optional
 from db_helper import get_connection, DB_PATH
 
+# Prag minim de anunțuri inactive (proxy pentru „vândute") ca scorul de
+# lichiditate să însemne ceva. Sub prag: „Date insuficiente", fără scor —
+# înainte, segmente cu 5 anunțuri proaspete ieșeau „1 zi, 99/100".
+MIN_SOLD_OBSERVATIONS = 10
+INSUFFICIENT_TIER = "Date insuficiente"
+
 
 def init_liquidity_table(db_path: str = DB_PATH):
     """Creează tabela model_liquidity dacă nu există."""
@@ -106,18 +112,33 @@ def compute_and_update_liquidity(db_path: str = DB_PATH) -> int:
         active_cnt = int((group['is_active'] == 1).sum())
         inactive_cnt = int((group['is_active'] == 0).sum())
 
-        avg_days = float(group['days_on_market'].mean())
-        median_days = float(group['days_on_market'].median())
+        # Timpul de vânzare se măsoară DOAR pe anunțurile inactive (vândute/
+        # retrase). Înainte intrau și cele active proaspete, cu days_on_market
+        # tăiat la 1 zi — de aici mediane de „1 zi" și scoruri de 99/100.
+        sold = group[group['is_active'] == 0]
         avg_price = float(group['price_eur'].mean())
 
-        # Calcul Liquidity Score (0-100)
-        # Cu cât timpul de vânzare e mai mic și numărul de tranzacții mai mare, cu atât scorul e mai mare
-        # Referință: sub 15 zile = scor 90+, 15-30 zile = 75-89, 30-50 zile = 55-74, peste 60 zile = <50
+        if inactive_cnt < MIN_SOLD_OBSERVATIONS:
+            avg_days = float(sold['days_on_market'].mean()) if inactive_cnt else 0.0
+            median_days = float(sold['days_on_market'].median()) if inactive_cnt else 0.0
+            records.append((
+                brand, model, yr_range, round(avg_days, 1), round(median_days, 1),
+                active_cnt, inactive_cnt, round(avg_price, 0),
+                INSUFFICIENT_TIER, None, now_ts
+            ))
+            continue
+
+        avg_days = float(sold['days_on_market'].mean())
+        median_days = float(sold['days_on_market'].median())
+
+        # Calcul Liquidity Score (0-100), netezit spre 50 la eșantion mic:
+        # cu n observații, greutatea datelor reale e n/(n+10).
         base_score = 100.0 - (median_days * 1.1)
-        # Bonus de volum pentru modele cu cerere masivă
-        volume_bonus = min(15.0, len(group) * 0.15)
+        volume_bonus = min(15.0, inactive_cnt * 0.15)
         raw_score = base_score + volume_bonus
-        final_score = int(max(10, min(99, raw_score)))
+        shrink = inactive_cnt / (inactive_cnt + 10.0)
+        smoothed = 50.0 + (raw_score - 50.0) * shrink
+        final_score = int(max(10, min(99, smoothed)))
 
         if final_score >= 85:
             tier = "Ultra-Lichid"
@@ -181,11 +202,21 @@ def get_model_liquidity(
                 try:
                     start_y, end_y = map(int, yr_range.split('-'))
                     if start_y <= year <= end_y:
-                        return dict(r)
+                        result = dict(r)
+                        result["data_sufficient"] = (
+                            (result.get("sold_or_inactive_count") or 0) >= MIN_SOLD_OBSERVATIONS
+                            and result.get("liquidity_score") is not None
+                        )
+                        return result
                 except Exception:
                     pass
         # Returnăm prima intrare
-        return dict(rows[0])
+        result = dict(rows[0])
+        result["data_sufficient"] = (
+            (result.get("sold_or_inactive_count") or 0) >= MIN_SOLD_OBSERVATIONS
+            and result.get("liquidity_score") is not None
+        )
+        return result
 
     # Fallback euristic pe baza mărcii
     brand_lower = str(brand).lower()
@@ -194,14 +225,14 @@ def get_model_liquidity(
             "brand": brand, "model": model, "year_range": "Estimare",
             "avg_days_to_sell": 22.0, "median_days_to_sell": 18.0,
             "active_listings_count": 50, "sold_or_inactive_count": 30,
-            "avg_price_eur": 12000, "liquidity_tier": "Lichid", "liquidity_score": 78
+            "avg_price_eur": 12000, "liquidity_tier": "Lichid (estimare)", "liquidity_score": 78, "data_sufficient": False
         }
     else:
         return {
             "brand": brand, "model": model, "year_range": "Estimare",
             "avg_days_to_sell": 45.0, "median_days_to_sell": 40.0,
             "active_listings_count": 15, "sold_or_inactive_count": 8,
-            "avg_price_eur": 11000, "liquidity_tier": "Moderat", "liquidity_score": 58
+            "avg_price_eur": 11000, "liquidity_tier": "Moderat (estimare)", "liquidity_score": 58, "data_sufficient": False
         }
 
 
@@ -211,12 +242,14 @@ def get_top_liquid_models(limit: int = 15, db_path: str = DB_PATH) -> pd.DataFra
     with get_connection(db_path) as conn:
         df = pd.read_sql_query("""
             SELECT brand, model, year_range, median_days_to_sell,
-                   active_listings_count, avg_price_eur, liquidity_tier, liquidity_score
+                   active_listings_count, sold_or_inactive_count, avg_price_eur,
+                   liquidity_tier, liquidity_score
             FROM model_liquidity
-            WHERE active_listings_count >= 10
+            WHERE sold_or_inactive_count >= ?
+              AND liquidity_score IS NOT NULL
             ORDER BY liquidity_score DESC
             LIMIT ?
-        """, conn, params=(limit,))
+        """, conn, params=(MIN_SOLD_OBSERVATIONS, limit))
     return df
 
 

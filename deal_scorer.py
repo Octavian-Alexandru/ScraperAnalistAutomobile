@@ -92,7 +92,7 @@ def compute_deal_score(
 
     # --- PONDERE 2: LICHIDITATE MODEL (20 puncte max) ---
     liq_data = get_model_liquidity(brand, model, year)
-    raw_liq_score = liq_data.get("liquidity_score", 65)  # 0 - 100
+    raw_liq_score = liq_data.get("liquidity_score") or 50  # 0-100; None = date insuficiente -> neutru
     score_liquidity = (raw_liq_score / 100.0) * 20.0
 
     # --- PONDERE 3: ZILE PE PIAȚĂ (15 puncte max) ---
