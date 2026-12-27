@@ -23,17 +23,70 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import get_db_stats, get_price_drops, DB_PATH
+from db_helper import get_db_stats, get_price_drops, get_latest_scraper_health, DB_PATH
 from liquidity_tracker import get_top_liquid_models
 from cross_platform_matcher import find_cross_platform_duplicates
 from deal_scorer import compute_deal_score
+
+
+def previous_report_gap_days(output_dir: str, today: datetime.date = None):
+    """Zile de la raportul zilnic precedent (None dacă nu există altul).
+
+    Heartbeat: dacă pipeline-ul a tăcut >48h, raportul o spune vizibil în
+    loc să pară că totul e normal (pauza oct.–dec. 2026 a trecut neobservată).
+    """
+    import re
+    today = today or datetime.date.today()
+    dates = []
+    if os.path.isdir(output_dir):
+        for name in os.listdir(output_dir):
+            m = re.match(r"daily_market_report_(\d{4}-\d{2}-\d{2})\.md$", name)
+            if m:
+                try:
+                    d = datetime.date.fromisoformat(m.group(1))
+                except ValueError:
+                    continue
+                if d < today:
+                    dates.append(d)
+    if not dates:
+        return None
+    return (today - max(dates)).days
+
+
+_HEALTH_STATUS_LABELS = {
+    "ok": "✅ OK",
+    "zero_results": "⚠️ 0 rezultate",
+    "failed": "❌ Eșuat",
+    "import_failed": "❌ Import eșuat",
+    "disabled": "⏸️ Dezactivat",
+}
+
+
+def format_scraper_health_section(health_records) -> list:
+    """Secțiunea Markdown cu sănătatea per platformă (ultima rulare)."""
+    lines = ["\n---\n", "## 7. 🩺 Sănătate Scrapere (ultima rulare)"]
+    if not health_records:
+        lines.append("*Nicio rulare înregistrată încă în tabela de sănătate.*")
+        return lines
+    lines.append("| Platformă | Status | Anunțuri procesate | Noi | Durată | Eroare |")
+    lines.append("|---|---|---|---|---|---|")
+    for r in health_records:
+        status = _HEALTH_STATUS_LABELS.get(r.get("status"), str(r.get("status")))
+        dur = f"{r['duration_sec']:.0f}s" if r.get("duration_sec") is not None else "—"
+        err = str(r["error"])[:60].replace("|", "/") if r.get("error") else "—"
+        lines.append(
+            f"| {r.get('platform')} | {status} | {r.get('listings_processed') or 0:,} "
+            f"| {r.get('listings_new') or 0:,} | {dur} | {err} |"
+        )
+    return lines
 
 
 def generate_daily_market_report(
     db_path: str = DB_PATH,
     output_dir: str = "results",
     send_discord: bool = True,
-    send_telegram: bool = True
+    send_telegram: bool = True,
+    scraper_health=None
 ) -> str:
     """
     Generează raportul complet de piață și îl salvează pe disc.
@@ -108,8 +161,18 @@ def generate_daily_market_report(
     md_lines = [
         "# 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)",
         f"> **Data Generării:** {today_display}  ",
-        f"> **Univers Analizat:** {stats['total_listings']:,} anunțuri ({stats['active_listings']:,} active)  ",
-        f"> **Platforme Monitorizate:** {', '.join(stats['sources'].keys())}",
+        f"> **Univers Analizat:** {stats['total_listings']:,} anunțuri istoric "
+        f"({stats['active_listings']:,} active, dintre care "
+        f"{stats.get('active_seen_7d', 0):,} văzute în ultimele 7 zile)  ",
+        f"> **Platforme cu anunțuri în DB:** {', '.join(stats['sources'].keys())}",
+    ]
+    gap_days = previous_report_gap_days(output_dir)
+    if gap_days is not None and gap_days > 2:
+        md_lines.append(
+            f"> ⚠️ **ATENȚIE:** au trecut {gap_days} zile de la raportul precedent "
+            "(>48h) — pipeline-ul a fost oprit sau a eșuat între timp."
+        )
+    md_lines += [
         "\n---\n",
         "## 1. 📈 Tablou de Bord Global (Sinteză)",
         f"- **Anunțuri Active în Piață:** `{stats['active_listings']:,}`",
@@ -148,14 +211,18 @@ def generate_daily_market_report(
     md_lines.append("\n---\n")
     md_lines.append("## 4. 🚀 Top Modele cu Cea Mai Mare Lichiditate (Viteză Vânzare)")
     if not top_liquid.empty:
-        md_lines.append("| Marcă | Model | Segment An | Zile Mediane Vânzare | Cerere / Status | Scor Lichiditate |")
-        md_lines.append("|---|---|---|---|---|---|")
+        md_lines.append("| Marcă | Model | Segment An | Zile Mediane Vânzare | Observații (vândute) | Cerere / Status | Scor Lichiditate |")
+        md_lines.append("|---|---|---|---|---|---|---|")
         for _, r in top_liquid.iterrows():
             md_lines.append(
-                f"| {r['brand']} | {r['model']} | {r['year_range']} | **{r['median_days_to_sell']:.0f} zile** | {r['liquidity_tier']} | {r['liquidity_score']}/100 |"
+                f"| {r['brand']} | {r['model']} | {r['year_range']} | **{r['median_days_to_sell']:.0f} zile** "
+                f"| {int(r.get('sold_or_inactive_count') or 0)} | {r['liquidity_tier']} | {r['liquidity_score']}/100 |"
             )
     else:
-        md_lines.append("*Date lichiditate în curs de calcul.*")
+        md_lines.append(
+            "*Date insuficiente pentru un top de lichiditate credibil "
+            "(minim 10 anunțuri inactive/vândute per segment).*"
+        )
 
     if not cross_matches.empty:
         md_lines.append("\n---\n")
@@ -168,21 +235,59 @@ def generate_daily_market_report(
                 f"| {t} | [{r['cheapest_source']}]({r['cheapest_url']}) | **{r['cheapest_price_eur']:,.0f} €** | [{r['expensive_source']}]({r['expensive_url']}) | {r['expensive_price_eur']:,.0f} € | **+{r['price_diff_eur']:,.0f} € (-{r['savings_pct']}%)** |"
             )
 
-    # 6. Oportunități de Import Vest -> România
+    # 6. Oportunități de Import -> România (țările reale din rezultate)
     try:
         from cross_border_arbitrage import find_top_import_arbitrage_deals
-        df_import = find_top_import_arbitrage_deals(db_path=db_path, min_profit_eur=1200.0, min_roi_pct=10.0, limit=5)
+        df_import = find_top_import_arbitrage_deals(db_path=db_path, min_profit_eur=1200.0, min_roi_pct=10.0, limit=10)
         if not df_import.empty:
+            countries = ", ".join(sorted(df_import['origin_country'].astype(str).unique()))
             md_lines.append("\n---\n")
-            md_lines.append("## 6. 🚢 Top Oportunități de Import Vest -> România (Germania, Austria, Olanda)")
-            md_lines.append("| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Link |")
-            md_lines.append("|---|---|---|---|---|---|---|---|")
-            for _, r in df_import.iterrows():
+            md_lines.append(f"## 6. 🚢 Top Oportunități de Import ({countries}) -> România")
+            header = "| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Comparabile RO | Link |"
+            sep = "|---|---|---|---|---|---|---|---|---|"
+
+            def _import_row(r):
                 t = str(r['title'])[:30]
                 url_str = f"[Vezi Oferta]({r['url']})" if r.get('url') else "N/A"
-                md_lines.append(
-                    f"| **{r['origin_country']}** | {t} | {r['foreign_price_eur']:,.0f} € | {r['estimated_ro_price_eur']:,.0f} € | {r['import_expenses_eur']:,.0f} € | **+{r['net_profit_eur']:,.0f} €** | **+{r['roi_pct']:.1f}%** | {url_str} |"
+                return (
+                    f"| **{r['origin_country']}** | {t} | {r['foreign_price_eur']:,.0f} € "
+                    f"| {r['estimated_ro_price_eur']:,.0f} € | {r['import_expenses_eur']:,.0f} € "
+                    f"| **+{r['net_profit_eur']:,.0f} €** | **+{r['roi_pct']:.1f}%** "
+                    f"| {int(r.get('comparable_count') or 0)} | {url_str} |"
                 )
+
+            if "needs_manual_review" in df_import.columns:
+                credible = df_import[~df_import["needs_manual_review"].fillna(False)]
+                flagged = df_import[df_import["needs_manual_review"].fillna(False)]
+            else:
+                credible, flagged = df_import, df_import.iloc[0:0]
+
+            if not credible.empty:
+                md_lines.append(header)
+                md_lines.append(sep)
+                for _, r in credible.head(5).iterrows():
+                    md_lines.append(_import_row(r))
+            else:
+                md_lines.append("*Nicio oportunitate de import credibilă peste prag în acest interval.*")
+
+            if not flagged.empty:
+                md_lines.append(
+                    "\n⚠️ **De verificat manual** (ROI peste plafonul de sanity de 25% sau "
+                    "comparabile insuficiente — probabil preț RO estimat greșit, nu profit real):"
+                )
+                md_lines.append(header)
+                md_lines.append(sep)
+                for _, r in flagged.head(5).iterrows():
+                    md_lines.append(_import_row(r))
+                    if r.get('review_reason'):
+                        md_lines.append(f"| | ↳ {r['review_reason']} | | | | | | | |")
+    except Exception:
+        pass
+
+    # 7. Sănătatea scraperelor (ultima rulare înregistrată)
+    try:
+        health = scraper_health if scraper_health is not None else get_latest_scraper_health(db_path)
+        md_lines.extend(format_scraper_health_section(health))
     except Exception:
         pass
 

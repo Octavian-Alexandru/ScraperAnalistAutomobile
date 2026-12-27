@@ -32,8 +32,31 @@ from db_helper import (
     mark_inactive_listings,
     get_price_drops,
     get_new_listings_today,
+    record_scraper_health,
+    count_new_listings_by_source,
+    record_pipeline_run,
     DB_PATH
 )
+
+# Registrul platformelor: (flag CLI sau None=mereu activ, nume afișat,
+# cheia `source` din DB, modul, funcție). Folosit pentru sănătate per
+# scraper în raport și pentru inactivarea doar pe sursele scanate complet.
+SCRAPER_REGISTRY = [
+    (None, "AutoUncle", "autouncle", "scraper_autoUncle", "scrape_autouncle"),
+    ("run_autovit", "Autovit", "autovit", "scraper_autovit", "scrape_autovit"),
+    ("run_olx", "OLX", "olx", "scraper_olx", "scrape_olx"),
+    ("run_cautimasina", "CautiMasina", "cautimasina", "scraper_cautiMasina", "scrape_cautimasina"),
+    ("run_bestauto", "BestAuto", "bestauto", "scraper_bestAuto", "scrape_bestauto"),
+    ("run_plusauto", "Plus-Auto", "plusauto", "scraper_plusAuto", "scrape_plusauto"),
+    ("run_carzz", "CarZZ", "carzz", "scraper_CarZZ", "scrape_carzz"),
+    ("run_mobile_de", "Mobile.de (Germania)", "mobile_de", "scraper_mobile_de", "scrape_mobile_de"),
+    ("run_lajumate", "Lajumate", "lajumate", "scraper_lajumate", "scrape_lajumate"),
+    ("run_publi24", "Publi24", "publi24", "scraper_publi24", "scrape_publi24"),
+    ("run_tiriac", "Tiriac Auto", "tiriac_auto", "scraper_tiriac_auto", "scrape_tiriac_auto"),
+    ("run_autoscout24", "AutoScout24", "autoscout24", "scraper_autoscout24", "scrape_autoscout24"),
+    ("run_willhaben", "Willhaben (Austria)", "willhaben", "scraper_willhaben", "scrape_willhaben"),
+    ("run_otomoto", "Otomoto (Polonia)", "otomoto", "scraper_otomoto", "scrape_otomoto"),
+]
 # Scraperele se importă leneș, izolat per platformă (vezi load_scraper_tasks),
 # ca un modul stricat să nu omoare tot pipeline-ul la pornire.
 
@@ -316,11 +339,8 @@ def load_scraper_tasks(specs):
     return tasks, failures
 
 
-def run_scraper_task(name, scraper_func, daily_mode=True, max_pages=5):
-    """
-    Rulează un singur scraper, izolat: orice excepție este prinsă și raportată,
-    niciodată propagată. Returnează (nume, numar_anunturi, eroare_sau_None).
-    """
+def run_scraper_task_detailed(name, scraper_func, daily_mode=True, max_pages=5):
+    """Rulează un scraper izolat și returnează înregistrarea de sănătate."""
     t0 = time.time()
     try:
         print(f" -> [{name}] Pornire scraping...")
@@ -336,11 +356,31 @@ def run_scraper_task(name, scraper_func, daily_mode=True, max_pages=5):
         count = len(df_res) if df_res is not None else 0
         dur = time.time() - t0
         print(f"    [OK] {name}: {count} anunturi procesate in {dur:.1f}s.")
-        return name, count, None
+        return {
+            "platform": name,
+            "status": "ok" if count > 0 else "zero_results",
+            "listings_processed": count,
+            "duration_sec": round(dur, 1),
+            "error": None,
+        }
     except Exception as e:
         dur = time.time() - t0
         print(f"    [!] Eroare {name} dupa {dur:.1f}s: {e}")
-        return name, 0, e
+        return {
+            "platform": name,
+            "status": "failed",
+            "listings_processed": 0,
+            "duration_sec": round(dur, 1),
+            "error": e,
+        }
+
+
+def run_scraper_task(name, scraper_func, daily_mode=True, max_pages=5):
+    """
+    Compatibilitate: (nume, numar_anunturi, eroare_sau_None).
+    """
+    rec = run_scraper_task_detailed(name, scraper_func, daily_mode, max_pages)
+    return rec["platform"], rec["listings_processed"], rec["error"]
 
 
 def run_pipeline(
@@ -400,6 +440,7 @@ def run_pipeline(
     # -------------------------------------------------------------
     # ETAPA 1: RULARE SCRAPERE (13 PLATFORME - 10 RO + 3 VEST)
     # -------------------------------------------------------------
+    health_records = []
     if not skip_scraping:
         print("\n[ETAPA 1/4] Rulare Scrapere Active...")
 
@@ -419,36 +460,51 @@ def run_pipeline(
                     max_pages=max_pages,
                     early_stopping=daily_mode
                 )
+                health_records.append({
+                    "platform": "AutoUncle", "source": "autouncle", "status": "ok",
+                    "listings_processed": 0, "listings_new": 0,
+                    "duration_sec": None, "error": None,
+                })
             except Exception as e:
                 print(f"[!] Eroare AutoUncle Multi-Agent: {e}")
+                health_records.append({
+                    "platform": "AutoUncle", "source": "autouncle", "status": "failed",
+                    "listings_processed": 0, "listings_new": 0,
+                    "duration_sec": None, "error": e,
+                })
 
         else:
-            # Specificații (nume, modul, funcție): importul se face izolat,
-            # ca o platformă stricată să nu omoare tot run-ul.
-            specs = [("AutoUncle", "scraper_autoUncle", "scrape_autouncle")]
-            optional_specs = [
-                (run_autovit, "Autovit", "scraper_autovit", "scrape_autovit"),
-                (run_olx, "OLX", "scraper_olx", "scrape_olx"),
-                (run_cautimasina, "CautiMasina", "scraper_cautiMasina", "scrape_cautimasina"),
-                (run_bestauto, "BestAuto", "scraper_bestAuto", "scrape_bestauto"),
-                (run_plusauto, "Plus-Auto", "scraper_plusAuto", "scrape_plusauto"),
-                (run_carzz, "CarZZ", "scraper_CarZZ", "scrape_carzz"),
-                (run_mobile_de, "Mobile.de (Germania)", "scraper_mobile_de", "scrape_mobile_de"),
-                (run_lajumate, "Lajumate", "scraper_lajumate", "scrape_lajumate"),
-                (run_publi24, "Publi24", "scraper_publi24", "scrape_publi24"),
-                (run_tiriac, "Tiriac Auto", "scraper_tiriac_auto", "scrape_tiriac_auto"),
-                (run_autoscout24, "AutoScout24", "scraper_autoscout24", "scrape_autoscout24"),
-                (run_willhaben, "Willhaben (Austria)", "scraper_willhaben", "scrape_willhaben"),
-                (run_otomoto, "Otomoto (Polonia)", "scraper_otomoto", "scrape_otomoto"),
-            ]
-            specs.extend(
-                (name, module, func)
-                for enabled, name, module, func in optional_specs
-                if run_all or enabled
-            )
+            # Platformele activate din registru; restul sunt „dezactivate"
+            # explicit în raportul de sănătate, nu absente silențios.
+            flag_values = {
+                "run_autovit": run_autovit, "run_olx": run_olx,
+                "run_cautimasina": run_cautimasina, "run_bestauto": run_bestauto,
+                "run_plusauto": run_plusauto, "run_carzz": run_carzz,
+                "run_mobile_de": run_mobile_de, "run_lajumate": run_lajumate,
+                "run_publi24": run_publi24, "run_tiriac": run_tiriac,
+                "run_autoscout24": run_autoscout24,
+                "run_willhaben": run_willhaben, "run_otomoto": run_otomoto,
+            }
+            enabled_entries = []
+            for flag, name, source, module, func in SCRAPER_REGISTRY:
+                if flag is None or run_all or flag_values.get(flag):
+                    enabled_entries.append((name, source, module, func))
+                else:
+                    health_records.append({
+                        "platform": name, "source": source, "status": "disabled",
+                        "listings_processed": 0, "listings_new": 0,
+                        "duration_sec": None, "error": None,
+                    })
 
+            specs = [(name, module, func) for name, _src, module, func in enabled_entries]
+            source_by_name = {name: src for name, src, _m, _f in enabled_entries}
             tasks, import_failures = load_scraper_tasks(specs)
-            scraper_results = [(name, 0, err) for name, err in import_failures]
+            for name, err in import_failures:
+                health_records.append({
+                    "platform": name, "source": source_by_name.get(name),
+                    "status": "import_failed", "listings_processed": 0,
+                    "listings_new": 0, "duration_sec": None, "error": err,
+                })
 
             if parallel and len(tasks) > 1:
                 from concurrent.futures import ThreadPoolExecutor
@@ -456,25 +512,36 @@ def run_pipeline(
                 print(f"[*] Rulare CONCURENTA activa ({workers} thread-uri paralele)...")
                 with ThreadPoolExecutor(max_workers=workers) as executor:
                     futures = [
-                        executor.submit(run_scraper_task, name, fn, daily_mode, max_pages)
+                        executor.submit(run_scraper_task_detailed, name, fn, daily_mode, max_pages)
                         for name, fn in tasks
                     ]
                     for fut in futures:
-                        scraper_results.append(fut.result())
+                        health_records.append(fut.result())
             else:
                 for name, fn in tasks:
-                    scraper_results.append(
-                        run_scraper_task(name, fn, daily_mode, max_pages)
+                    health_records.append(
+                        run_scraper_task_detailed(name, fn, daily_mode, max_pages)
                     )
+            for rec in health_records:
+                rec.setdefault("source", source_by_name.get(rec["platform"]))
 
-            ok_scrapers = [r for r in scraper_results if r[2] is None]
-            failed_scrapers = [r for r in scraper_results if r[2] is not None]
+            ok_scrapers = [r for r in health_records if r["status"] in ("ok", "zero_results")]
+            failed_scrapers = [r for r in health_records if r["status"] in ("failed", "import_failed")]
             print(
                 f"[*] Sumar scrapere: {len(ok_scrapers)} OK, "
                 f"{len(failed_scrapers)} eșuate"
-                + (f" ({', '.join(r[0] for r in failed_scrapers)})" if failed_scrapers else "")
-                + f" | total anunțuri procesate: {sum(r[1] for r in ok_scrapers)}"
+                + (f" ({', '.join(r['platform'] for r in failed_scrapers)})" if failed_scrapers else "")
+                + f" | total anunțuri procesate: {sum(r['listings_processed'] for r in ok_scrapers)}"
             )
+
+            # Anunțuri noi per sursă + persistarea sănătății pentru raport.
+            try:
+                new_by_source = count_new_listings_by_source(pipeline_start_ts, DB_PATH)
+                for rec in health_records:
+                    rec["listings_new"] = new_by_source.get(rec.get("source"), 0)
+                record_scraper_health(health_records, pipeline_start_ts, DB_PATH)
+            except Exception as e:
+                print(f"[!] Nu am putut persista sănătatea scraperelor: {e}")
 
     else:
         print("\n[ETAPA 1/4] Scraping ignorat conform parametrului --skip-scraping.")
@@ -484,9 +551,22 @@ def run_pipeline(
     # -------------------------------------------------------------
     print("\n[ETAPA 2/4] Sincronizare DB & Verificare Anunturi Active...")
     try:
-        days_thresh = 14 if not daily_mode else 30
-        inactive_marked = mark_inactive_listings(days_threshold=days_thresh)
-        print(f"    Anunturi marcate inactive:  {inactive_marked}")
+        if skip_scraping:
+            print("    Inactivare sărită: scrapingul a fost ignorat în această rulare.")
+        elif daily_mode:
+            # Run-ul de zi e parțial (5 pagini, early stopping): anunțurile
+            # nevăzute nu sunt vândute, sunt doar dincolo de paginarea scanată.
+            # Inactivarea se face doar la deep-scrape-ul de noapte.
+            print("    Inactivare sărită în modul zi (scanare parțială); se face la deep-scrape.")
+        else:
+            ok_sources = [
+                r["source"] for r in health_records
+                if r["status"] in ("ok", "zero_results") and r.get("source")
+            ]
+            inactive_marked = mark_inactive_listings(
+                days_threshold=14, sources=ok_sources or None
+            )
+            print(f"    Anunturi marcate inactive:  {inactive_marked} (surse scanate complet: {len(ok_sources)})")
         # Optimizare indexuri si WAL checkpoint
         from db_optimizer import optimize_database
         optimize_database(DB_PATH)
@@ -573,9 +653,16 @@ def run_pipeline(
                 print(f"  * [{r['origin_country']}] {r['title'][:32]:<32} | Preț Vest: {r['foreign_price_eur']:,.0f} € | Piață RO: {r['estimated_ro_price_eur']:,.0f} € | Cheltuieli: {r['import_expenses_eur']:,.0f} € | PROFIT NET: +{r['net_profit_eur']:,.0f} € (ROI: {r['roi_pct']}%)")
             print("-" * 105)
 
-            # Expediere alerte pe canalele active
+            # Expediere alerte doar pentru ofertele credibile; cele marcate
+            # „de verificat manual" (ROI peste plafonul de sanity) nu se
+            # prezintă ca profit.
             from alert_dispatcher import dispatch_alert_with_fallback
-            for _, r in df_import.head(4).iterrows():
+            credible = df_import[~df_import.get("needs_manual_review", False).fillna(False)] \
+                if "needs_manual_review" in df_import.columns else df_import
+            flagged = len(df_import) - len(credible)
+            if flagged:
+                print(f"    [!] {flagged} oferte de import marcate 'de verificat manual' (ROI suspect) — fără alertă.")
+            for _, r in credible.head(4).iterrows():
                 msg = (
                     f"🚢 **OPORTUNITATE IMPORT ({r['origin_country']}): {r['title']}**\n"
                     f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -629,11 +716,18 @@ def run_pipeline(
     try:
         print("\n[*] Compilare Raport Zilnic Automat de Piata...")
         from market_reporter import generate_daily_market_report
-        rep_path = generate_daily_market_report(db_path=DB_PATH, send_discord=True, send_telegram=True)
+        rep_path = generate_daily_market_report(db_path=DB_PATH, send_discord=True, send_telegram=True, scraper_health=health_records or None)
         print(f"    [OK] Raport generat si salvat la: {rep_path}")
     except Exception as e:
         print(f"[!] Eroare la generarea raportului de piata: {e}")
 
+    record_pipeline_run(
+        started_at=pipeline_start_ts,
+        finished_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        mode="day_fast" if daily_mode else "night_full",
+        status="success",
+        db_path=DB_PATH,
+    )
     total_elapsed = time.time() - start_time
     print("\n" + "=" * 65)
     print(f"[SUCCESS] PIPELINE FINALIZAT IN {total_elapsed:.1f} SECUNDE ({total_elapsed/60:.2f} MINUTE)")
@@ -679,6 +773,29 @@ def main():
         args.willhaben or args.otomoto
     )
 
+    _started = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        _run_pipeline_cli(args, run_all, max_pages)
+    except Exception as e:
+        record_pipeline_run(
+            started_at=_started,
+            finished_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            mode="night_full" if args.full else "day_fast",
+            status="failed",
+            details=str(e),
+            db_path=DB_PATH,
+        )
+        try:
+            from failure_notifier import notify_pipeline_failure
+            notify_pipeline_failure(
+                context={"job": "night_full" if args.full else "day_fast", "error": str(e)}
+            )
+        except Exception as notify_err:
+            print(f"[!] Notificarea de eșec a picat și ea: {notify_err}")
+        raise
+
+
+def _run_pipeline_cli(args, run_all, max_pages):
     run_pipeline(
         daily_mode=not args.full,
         max_pages=max_pages,

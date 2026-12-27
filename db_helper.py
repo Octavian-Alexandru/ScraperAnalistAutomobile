@@ -102,6 +102,33 @@ def init_db(db_path: str = DB_PATH):
         if "vin_check_status" not in existing_cols:
             cursor.execute("ALTER TABLE listings ADD COLUMN vin_check_status TEXT DEFAULT 'NOT_SPECIFIED';")
 
+        # 2c. Sănătatea scraperelor per rulare (status, anunțuri, durată, eroare)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS scraper_health (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_started_at TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                source TEXT,
+                status TEXT NOT NULL,
+                listings_processed INTEGER DEFAULT 0,
+                listings_new INTEGER DEFAULT 0,
+                duration_sec REAL,
+                error TEXT
+            );
+        """)
+
+        # 2d. Heartbeat: istoricul rulărilor pipeline-ului (succes/eșec)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pipeline_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                mode TEXT,
+                status TEXT NOT NULL,
+                details TEXT
+            );
+        """)
+
         # 3. Indecsi de performanta pentru cautare ultra-rapida
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_url ON listings(url);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_country ON listings(country);")
@@ -506,24 +533,159 @@ def get_active_listings_df(db_path: str = DB_PATH) -> pd.DataFrame:
     return get_all_listings_df(active_only=True, db_path=db_path)
 
 
-def mark_inactive_listings(days_threshold: int = 7, db_path: str = DB_PATH) -> int:
+def mark_inactive_listings(
+    days_threshold: int = 7,
+    db_path: str = DB_PATH,
+    sources: Optional[list] = None,
+    max_fraction: float = 0.5,
+) -> int:
     """
-    Marcheaza ca inactive (vandute / sterse) masinile care nu au mai aparut la scraping
-    de mai mult de `days_threshold` zile.
+    Marcheaza ca inactive masinile care nu au mai aparut la scraping de mai
+    mult de `days_threshold` zile.
+
+    Garduri de siguranță (lecția run-ului #224: după o pauză de ~2 luni,
+    un run parțial de zi a inactivat aproape tot universul — 899 active din
+    115.291 — pentru că anunțurile nereîmprospătate depășiseră pragul):
+    - `sources`: inactivează doar anunțurile platformelor efectiv scanate
+      complet în rularea curentă; celelalte surse nu sunt atinse.
+    - `max_fraction`: dacă o singură trecere ar inactiva mai mult de această
+      fracțiune din anunțurile active (și sunt peste 100 active), trecerea e
+      anulată și se loghează un avertisment — e semn de pauză lungă sau de
+      scraping parțial, nu de vânzare în masă.
     """
     init_db(db_path)
     cutoff = (datetime.datetime.now() - datetime.timedelta(days=days_threshold)).strftime("%Y-%m-%d %H:%M:%S")
+    where = "is_active = 1 AND last_seen < ?"
+    params: list = [cutoff]
+    if sources:
+        placeholders = ",".join("?" for _ in sources)
+        where += f" AND source IN ({placeholders})"
+        params.extend(sources)
+
     with get_connection(db_path) as conn:
         cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE listings
-            SET is_active = 0
-            WHERE is_active = 1 AND last_seen < ?
-        """, (cutoff,))
+        cursor.execute("SELECT COUNT(*) FROM listings WHERE is_active = 1;")
+        active_before = cursor.fetchone()[0]
+        cursor.execute(f"SELECT COUNT(*) FROM listings WHERE {where};", params)
+        candidates = cursor.fetchone()[0]
+
+        if active_before > 100 and candidates > active_before * max_fraction:
+            print(
+                f"[!] Inactivare ANULATĂ: {candidates:,} din {active_before:,} anunțuri active "
+                f"ar fi marcate inactive dintr-o dată (>{max_fraction:.0%}). "
+                "Probabil pauză lungă sau scraping parțial — verifică manual."
+            )
+            return 0
+
+        cursor.execute(f"UPDATE listings SET is_active = 0 WHERE {where};", params)
         affected = cursor.rowcount
         conn.commit()
     print(f"[+] [{affected}] anunturi marcate ca inactive (lipsa in ultimele {days_threshold} zile).")
     return affected
+
+
+def record_scraper_health(records: list, run_started_at: str, db_path: str = DB_PATH) -> int:
+    """Persistă sănătatea per platformă a unei rulări (pentru raportul zilnic)."""
+    init_db(db_path)
+    rows = [
+        (
+            run_started_at,
+            r.get("platform"),
+            r.get("source"),
+            r.get("status", "unknown"),
+            int(r.get("listings_processed") or 0),
+            int(r.get("listings_new") or 0),
+            r.get("duration_sec"),
+            (str(r["error"])[:300] if r.get("error") else None),
+        )
+        for r in records
+    ]
+    with get_connection(db_path) as conn:
+        conn.executemany(
+            """INSERT INTO scraper_health
+               (run_started_at, platform, source, status, listings_processed,
+                listings_new, duration_sec, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            rows,
+        )
+        conn.commit()
+    return len(rows)
+
+
+def get_latest_scraper_health(db_path: str = DB_PATH) -> list:
+    """Sănătatea platformelor din cea mai recentă rulare înregistrată."""
+    try:
+        init_db(db_path)
+        with get_connection(db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT MAX(run_started_at) FROM scraper_health;")
+            latest = cursor.fetchone()[0]
+            if not latest:
+                return []
+            cursor.execute(
+                """SELECT platform, source, status, listings_processed,
+                          listings_new, duration_sec, error, run_started_at
+                   FROM scraper_health WHERE run_started_at = ?
+                   ORDER BY platform""",
+                (latest,),
+            )
+            return [dict(r) for r in cursor.fetchall()]
+    except Exception:
+        return []
+
+
+def count_new_listings_by_source(since_timestamp: str, db_path: str = DB_PATH) -> Dict[str, int]:
+    """Câte anunțuri noi a adus fiecare sursă de la un moment dat."""
+    try:
+        init_db(db_path)
+        with get_connection(db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """SELECT source, COUNT(*) FROM listings
+                   WHERE first_seen >= ? GROUP BY source""",
+                (since_timestamp,),
+            )
+            return {row[0]: row[1] for row in cursor.fetchall()}
+    except Exception:
+        return {}
+
+
+def record_pipeline_run(
+    started_at: str,
+    status: str,
+    mode: Optional[str] = None,
+    finished_at: Optional[str] = None,
+    details: Optional[str] = None,
+    db_path: str = DB_PATH,
+) -> None:
+    """Heartbeat: înregistrează rezultatul unei rulări a pipeline-ului."""
+    try:
+        init_db(db_path)
+        with get_connection(db_path) as conn:
+            conn.execute(
+                """INSERT INTO pipeline_runs (started_at, finished_at, mode, status, details)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (started_at, finished_at, mode, status, (details or "")[:500] or None),
+            )
+            conn.commit()
+    except Exception as e:
+        print(f"[!] [db_helper] Nu am putut înregistra heartbeat-ul rulării: {e}")
+
+
+def get_last_successful_run(db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Ultima rulare reușită a pipeline-ului (sau None)."""
+    try:
+        init_db(db_path)
+        with get_connection(db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """SELECT started_at, finished_at, mode, status FROM pipeline_runs
+                   WHERE status = 'success' ORDER BY started_at DESC LIMIT 1"""
+            )
+            row = cursor.fetchone()
+            return dict(row) if row else None
+    except Exception:
+        return None
 
 
 def get_db_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
@@ -547,13 +709,31 @@ def get_db_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
             cursor.execute("SELECT source, COUNT(*) as cnt FROM listings GROUP BY source ORDER BY cnt DESC;")
             sources_breakdown = {row[0]: row[1] for row in cursor.fetchall()}
 
+            cursor.execute(
+                "SELECT source, COUNT(*) FROM listings WHERE is_active = 1 GROUP BY source;"
+            )
+            active_sources = {row[0]: row[1] for row in cursor.fetchall()}
+
+            week_ago = (datetime.datetime.now() - datetime.timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute(
+                "SELECT COUNT(*) FROM listings WHERE is_active = 1 AND last_seen >= ?;",
+                (week_ago,),
+            )
+            active_seen_7d = cursor.fetchone()[0]
+
+            cursor.execute("SELECT MAX(last_seen) FROM listings;")
+            last_refresh = cursor.fetchone()[0]
+
         return {
             "total_listings": total_listings,
             "active_listings": active_listings,
             "inactive_listings": total_listings - active_listings,
             "total_price_records": total_price_records,
             "cars_with_price_drops": cars_with_drops,
-            "sources": sources_breakdown
+            "sources": sources_breakdown,
+            "active_sources": active_sources,
+            "active_seen_7d": active_seen_7d,
+            "last_refresh": last_refresh
         }
     except Exception as e:
         print(f"[!] [db_helper] Eroare interogare get_db_stats: {e}. Returnam statistici de rezerva.")
