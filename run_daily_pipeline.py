@@ -562,7 +562,10 @@ def run_pipeline(
                 )
                 name_by_source = {src: name for name, src, _m, _f in enabled_entries}
                 for rec in census_records:
-                    rec["platform"] = name_by_source.get(rec["source"], rec["platform"])
+                    # Trecările cu nume propriu (AutoScout24 DE/AT) îl păstrează;
+                    # altfel numele din registru (Autovit, OLX...).
+                    if rec.get("spec_name") and rec["platform"] == rec["spec_name"]:
+                        rec["platform"] = name_by_source.get(rec["source"], rec["platform"])
                     health_records.append({
                         "platform": rec["platform"], "source": rec["source"],
                         "status": "failed" if rec.get("error") else (
@@ -652,7 +655,12 @@ def run_pipeline(
                 # Doar platformele al căror recensământ s-a încheiat:
                 # la acoperire parțială, nevăzutele pot fi dincolo de
                 # checkpoint, nu vândute.
-                ok_sources = sorted({r["source"] for r in census_records if r["exhausted"]})
+                # O sursă cu mai multe treceri (AutoScout24 DE+AT) e completă
+                # doar dacă TOATE trecerile ei s-au epuizat.
+                by_source = {}
+                for r in census_records:
+                    by_source.setdefault(r["source"], []).append(bool(r["exhausted"]))
+                ok_sources = sorted(src for src, flags in by_source.items() if all(flags))
             else:
                 ok_sources = [
                     r["source"] for r in health_records
@@ -836,7 +844,7 @@ def run_pipeline(
                 from collection_config import CHECKPOINT_PATH
                 ckpt = load_checkpoint(CHECKPOINT_PATH)
                 coverage = [{
-                    "platform": PLATFORMS[k].name if k in PLATFORMS else k,
+                    "platform": (PLATFORMS[k].display_name or PLATFORMS[k].name) if k in PLATFORMS else k,
                     "pages_done": v.get("last_run_pages", 0),
                     "listings_in_band": v.get("last_run_listings", 0),
                     "out_of_band": 0, "exhausted": v.get("exhausted", False),

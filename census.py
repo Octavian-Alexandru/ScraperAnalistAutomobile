@@ -84,6 +84,15 @@ class PlatformSpec:
     # zilnice ale platformei (listarea e randată JS / HTTP simplu primește
     # pagină fără carduri ori 403). Fără stealth/evaziune în ambele cazuri.
     fetch_mode: str = "http"
+    # Nume afișat în raport (diferențiază trecerile DE/AT ale aceleiași surse).
+    display_name: str = ""
+    # Ritmul propriu platformei, dacă cel implicit e prea rapid pentru ea
+    # (BestAuto a dat Cloudflare 403 după prima pagină la ritmul generic).
+    delay_override: Optional[Tuple[float, float]] = None
+    # Plafon de pagini per rulare propriu platformei (checkpoint-ul continuă).
+    max_pages_cap: Optional[int] = None
+    # Selector așteptat la fetch-ul Playwright (ca în scraperul zilnic).
+    wait_selector: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -310,7 +319,25 @@ def _extract_lajumate(html: str) -> List[Dict[str, Any]]:
 
 def _make_extract_autoscout24(country_code: str, default_country: str):
     def extract(html: str) -> List[Dict[str, Any]]:
-        from scraper_autoscout24 import parse_autoscout_card
+        from scraper_autoscout24 import parse_autoscout_card, parse_autoscout_listing
+
+        # Sursa primară: JSON-ul __NEXT_DATA__ (id, preț brut, URL de ofertă).
+        # Cardurile HTML sunt fallback — markup-ul lor s-a schimbat în
+        # 2026 (fără href de ofertă, preț „€ 14,410") și a golit recensământul.
+        data = _next_data(html)
+        listings = (
+            data.get("props", {}).get("pageProps", {}).get("listings")
+            if data else None
+        )
+        if listings:
+            records = []
+            for item in listings:
+                parsed = parse_autoscout_listing(item, default_country=default_country)
+                if parsed:
+                    parsed["source"] = "autoscout24"
+                    records.append(parsed)
+            if records:
+                return records
 
         soup = BeautifulSoup(html, "html.parser")
         cards = (
@@ -428,8 +455,11 @@ PLATFORMS: Dict[str, PlatformSpec] = {
             url_builder=_url_bestauto,
             extract=_extract_bestauto,
             server_price_filter=True,
-            note="minprice/maxprice, currency=eur, order=date",
+            note="minprice/maxprice, currency=eur, order=date; ritm lent + plafon mic (Cloudflare 403 la ritmul generic, 28.12.2026)",
             fetch_mode="playwright",
+            delay_override=(8.0, 15.0),
+            max_pages_cap=25,
+            wait_selector="div.article-item",
         ),
         PlatformSpec(
             source="plusauto",
@@ -459,19 +489,19 @@ PLATFORMS: Dict[str, PlatformSpec] = {
             source="autoscout24",
             name="autoscout24_de",
             url_builder=_make_url_autoscout24("D"),
+            display_name="AutoScout24 (Germania)",
             extract=_make_extract_autoscout24("D", "DE"),
             server_price_filter=True,
-            note="cy=D, pricefrom/priceto, sort=age&desc=1",
-            fetch_mode="playwright",
+            note="cy=D, pricefrom/priceto, sort=age&desc=1; HTTP simplu + __NEXT_DATA__ (verificat live 28.12.2026)",
         ),
         PlatformSpec(
             source="autoscout24",
             name="autoscout24_at",
             url_builder=_make_url_autoscout24("A"),
+            display_name="AutoScout24 (Austria)",
             extract=_make_extract_autoscout24("A", "AT"),
             server_price_filter=True,
-            note="cy=A, pricefrom/priceto, sort=age&desc=1",
-            fetch_mode="playwright",
+            note="cy=A, pricefrom/priceto, sort=age&desc=1; HTTP simplu + __NEXT_DATA__ (verificat live 28.12.2026)",
         ),
         PlatformSpec(
             source="willhaben",
@@ -526,8 +556,9 @@ class PlaywrightFetcher:
     blochează, statusul/error-ul se raportează și platforma se oprește.
     """
 
-    def __init__(self, timeout_ms: int = 30000):
+    def __init__(self, timeout_ms: int = 30000, wait_selector: str = ""):
         self.timeout_ms = timeout_ms
+        self.wait_selector = wait_selector
         self._pw = None
         self._browser = None
         self._page = None
@@ -555,7 +586,13 @@ class PlaywrightFetcher:
             response = self._page.goto(
                 url, timeout=self.timeout_ms, wait_until="domcontentloaded"
             )
-            self._page.wait_for_timeout(2000)
+            if self.wait_selector:
+                try:
+                    self._page.wait_for_selector(self.wait_selector, timeout=12000)
+                except Exception:
+                    pass  # pagina de challenge/blocare se raportează prin status/conținut
+            else:
+                self._page.wait_for_timeout(2000)
             status = response.status if response else None
             return status, self._page.content()
         except Exception:
@@ -660,7 +697,9 @@ def run_census_platform(
         concurrency = cfg.CENSUS_PAGE_CONCURRENCY
     concurrency = min(3, max(1, int(concurrency)))
     if delay is None:
-        delay = (cfg.CENSUS_PAGE_DELAY_MIN, cfg.CENSUS_PAGE_DELAY_MAX)
+        delay = spec.delay_override or (cfg.CENSUS_PAGE_DELAY_MIN, cfg.CENSUS_PAGE_DELAY_MAX)
+    if spec.max_pages_cap is not None:
+        max_pages = min(max_pages, spec.max_pages_cap)
     delay_min, delay_max = float(delay[0]), float(delay[1])
     if delay_max < delay_min:
         delay_min, delay_max = delay_max, delay_min
@@ -677,7 +716,8 @@ def run_census_platform(
 
     stats: Dict[str, Any] = {
         "source": spec.source,
-        "platform": spec.name,
+        "platform": spec.display_name or spec.name,
+        "spec_name": spec.name,
         "start_page": start_page,
         "pages_done": 0,
         "next_page": start_page,
@@ -698,7 +738,7 @@ def run_census_platform(
     pw_fetcher = None
     if spec.fetch_mode == "playwright" and fetcher is fetch_page:
         try:
-            pw_fetcher = PlaywrightFetcher().__enter__()
+            pw_fetcher = PlaywrightFetcher(wait_selector=spec.wait_selector).__enter__()
             fetcher = pw_fetcher
             concurrency = 1
         except Exception as exc:
@@ -733,6 +773,13 @@ def run_census_platform(
         for current in batch_pages:
             status, html = results[current]
             if status != 200 or html is None:
+                if status == 404 and (stats["pages_done"] > 0 or start_page > 1):
+                    # 404 după pagini reușite = capătul listei, nu blocare
+                    # (AutoUncle: pagina 100 OK, 101 = 404, verificat live).
+                    exhausted = True
+                    next_page = 1
+                    stopped = True
+                    break
                 # 403/429: nu insistăm. 5xx/timeout deja reîncercat o dată.
                 # Orice alt non-200: oprire curată, pagina rămâne de reluat.
                 stats["error"] = (

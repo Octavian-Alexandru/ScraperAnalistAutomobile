@@ -4,7 +4,7 @@ Scraper pentru AutoScout24 — a doua piață germană/europeană majoră (+2M a
 Implementează:
 1. Parsare HTML a listărilor de pe AutoScout24.com
 2. Extracție detaliată: preț, km, an, combustibil, locație (țară/oraș), dealer/privat
-3. Anti-bot: delay natural 1.5-3.0s, cloudscraper fallback, User-Agent rotation
+3. Politețe: delay natural 1.5-3.0s, oprire curată la blocare (fără evaziune)
 4. Suport pentru filtrare pe piața DE/AT/NL/BE (cele mai relevante pentru import RO)
 5. Integrare cu cross_border_arbitrage.py pentru delta RO vs EU
 """
@@ -46,15 +46,33 @@ BRAND_SLUGS = {
 
 
 def normalize_autoscout_price(price_text: str) -> Optional[float]:
-    """Normalizează prețul din format AutoScout24 (€ 12.990,-) în float."""
-    if not price_text:
+    """Normalizează prețul AutoScout24 în float, indiferent de locale.
+
+    Site-ul servește azi format englezesc („€ 14,410"), istoric german
+    („12.990,-"). Regula: dacă apar ambii separatori, ultimul e zecimal;
+    un singur separator urmat de exact 3 cifre e separator de mii
+    (14,410 / 14.410 = 14410, nu 14,41 — bugul care a golit recensământul
+    din 28.12.2026); urmat de 1-2 cifre e zecimal.
+    """
+    if price_text is None:
         return None
-    # Elimină tot ce nu e cifră, virgulă sau punct
-    cleaned = re.sub(r'[^\d.,]', '', price_text)
+    if isinstance(price_text, (int, float)):
+        return float(price_text)
+    cleaned = re.sub(r'[^\d.,]', '', str(price_text)).strip('.,')
     if not cleaned:
         return None
-    # Formatul german: 12.990 (punctul e separator de mii)
-    cleaned = cleaned.replace('.', '').replace(',', '.')
+    if ',' in cleaned and '.' in cleaned:
+        if cleaned.rfind(',') > cleaned.rfind('.'):
+            cleaned = cleaned.replace('.', '').replace(',', '.')
+        else:
+            cleaned = cleaned.replace(',', '')
+    elif ',' in cleaned or '.' in cleaned:
+        sep = ',' if ',' in cleaned else '.'
+        head, _, tail = cleaned.rpartition(sep)
+        if len(tail) == 3 and head:
+            cleaned = cleaned.replace(sep, '')
+        else:
+            cleaned = cleaned.replace(sep, '.')
     try:
         return float(cleaned)
     except ValueError:
@@ -73,6 +91,79 @@ def normalize_mileage(km_text: str) -> Optional[int]:
         return None
 
 
+_FUEL_MAP = {
+    "gasoline": "Benzina", "petrol": "Benzina", "b": "Benzina",
+    "diesel": "Diesel", "d": "Diesel",
+    "electric": "Electric", "e": "Electric",
+    "hybrid": "Hybrid", "h": "Hybrid",
+    "lpg": "GPL", "gpl": "GPL", "cng": "GPL",
+}
+
+
+def _fuel_label(raw) -> str:
+    return _FUEL_MAP.get(str(raw or "").strip().lower(), "Benzina")
+
+
+def parse_autoscout_listing(item: Dict[str, Any], default_country: str = "DE") -> Optional[Dict[str, Any]]:
+    """Parsează un anunț din `__NEXT_DATA__` (props.pageProps.listings).
+
+    Sursa primară azi: cardurile HTML nu mai au href de ofertă în markup-ul
+    static, dar JSON-ul încorporat are id, preț brut, URL, vehicul, locație.
+    """
+    if not isinstance(item, dict):
+        return None
+    vehicle = item.get("vehicle") or {}
+    price_raw = (item.get("price") or {}).get("priceRaw")
+    price = normalize_autoscout_price(price_raw)
+    if price is None:
+        price = normalize_autoscout_price((item.get("price") or {}).get("priceFormatted"))
+    make = str(vehicle.get("make") or "").strip()
+    model = str(vehicle.get("model") or vehicle.get("modelGroup") or "").strip()
+    version = str(vehicle.get("modelVersionInput") or vehicle.get("motorTypeName") or "").strip()
+    title = " ".join(p for p in [make, model, version] if p) or str(item.get("title") or "").strip()
+    if not title or not price:
+        return None
+
+    details = {d.get("iconName"): d.get("data") for d in item.get("vehicleDetails") or [] if isinstance(d, dict)}
+    mileage = normalize_mileage(str(vehicle.get("mileageInKm") or details.get("mileage_odometer") or ""))
+    year = None
+    for raw in (details.get("calendar"), (item.get("tracking") or {}).get("firstRegistration")):
+        m = re.search(r"(20[0-2]\d|19[9]\d)", str(raw or ""))
+        if m:
+            year = int(m.group(1))
+            break
+    engine_size = None
+    cc = normalize_mileage(str(vehicle.get("engineDisplacementInCCM") or ""))
+    if cc:
+        engine_size = round(cc / 1000.0, 1)
+
+    location = item.get("location") or {}
+    country = str(location.get("countryCode") or default_country).upper()
+    city = str(location.get("city") or "").strip()
+    seller_type = "Particular" if str((item.get("seller") or {}).get("type") or "").lower() in ("private", "privat") else "Dealer"
+    url = str(item.get("url") or "")
+    if url and not url.startswith("http"):
+        url = BASE_URL + url
+    car_id = str(item.get("id") or "") or hashlib.md5((url or title).encode()).hexdigest()[:16]
+
+    return {
+        "car_id": car_id,
+        "title": title[:200],
+        "price": price,
+        "currency": "EUR",
+        "mileage_km": mileage,
+        "year": year,
+        "fuel_type": _fuel_label(vehicle.get("fuel") or details.get("gas_pump")),
+        "engine_size": engine_size,
+        "seller": seller_type,
+        "seller_type": seller_type,
+        "location": city or country,
+        "country": country,
+        "url": url,
+        "description": " ".join(str(v) for v in details.values() if v)[:500],
+    }
+
+
 def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str, Any]]:
     """
     Parsează un card/articol din pagina de rezultate AutoScout24.
@@ -80,9 +171,8 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
     """
     try:
         # URL anunț
+        # Doar link de ofertă; linkul de dealer din card nu e URL-ul anunțului.
         link_el = card.select_one('a[href*="/offers/"]') or card.select_one('a[href*="/cls/"]')
-        if not link_el:
-            link_el = card.find('a', href=True)
         url = ""
         if link_el and link_el.get('href'):
             href = link_el['href']
@@ -95,10 +185,16 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
             title_el = card.find(['h2', 'h3'])
             title = title_el.get_text(strip=True) if title_el else ""
 
-        # Preț
-        price = None
-        price_el = card.select_one('[data-testid="price"]') or card.select_one('.Price_price__APlgs')
-        if price_el:
+        # Preț: atributul data-price al cardului e brut și fără locale;
+        # altfel elementul de preț curent (data-testid="regular-price" azi).
+        price = normalize_autoscout_price(card.get('data-price'))
+        price_el = (
+            card.select_one('[data-testid="regular-price"]')
+            or card.select_one('[data-testid="price"]')
+            or card.select_one('.Price_price__APlgs')
+            or card.select_one('[class*="CurrentPrice_price"]')
+        )
+        if not price and price_el:
             price = normalize_autoscout_price(price_el.get_text(strip=True))
         if not price:
             for el in card.find_all(string=re.compile(r'€|EUR')):
@@ -119,14 +215,15 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
             details_text = card.get_text(" ", strip=True)
 
         # Kilometraj
-        mileage = None
-        km_match = re.search(r'(\d{1,3}[.\s]?\d{3})\s*km', details_text, re.I)
-        if km_match:
+        mileage = normalize_mileage(card.get('data-mileage') or "")
+        km_match = re.search(r'(\d{1,3}[.,\s]?\d{3})\s*km', details_text, re.I)
+        if not mileage and km_match:
             mileage = normalize_mileage(km_match.group(1))
 
         # An fabricație
         year = None
-        year_match = re.search(r'\b(20[0-2]\d|19[9]\d)\b', details_text)
+        year_match = re.search(r'\b(20[0-2]\d|19[9]\d)\b', card.get('data-first-registration') or "") \
+            or re.search(r'\b(20[0-2]\d|19[9]\d)\b', details_text)
         if year_match:
             year = int(year_match.group(1))
         if not year:
@@ -136,9 +233,11 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
                 year = int(ym.group(1))
 
         # Combustibil
-        fuel_type = "Benzina"
+        fuel_type = _fuel_label(card.get('data-fuel-type'))
         fuel_lower = details_text.lower()
-        if any(w in fuel_lower for w in ['diesel', 'tdi', 'cdi', 'hdi', 'dci', 'jtd']):
+        if card.get('data-fuel-type'):
+            pass
+        elif any(w in fuel_lower for w in ['diesel', 'tdi', 'cdi', 'hdi', 'dci', 'jtd']):
             fuel_type = "Diesel"
         elif any(w in fuel_lower for w in ['electric', 'elektro', 'ev', 'bev']):
             fuel_type = "Electric"
@@ -169,8 +268,9 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
                 seller_type = "Particular"
 
         # Generare car_id unic
-        car_id_raw = url if url else f"{title}_{price}_{mileage}"
-        car_id = hashlib.md5(car_id_raw.encode()).hexdigest()[:16]
+        car_id = card.get('data-guid') or card.get('id') or hashlib.md5(
+            (url or f"{title}_{price}_{mileage}").encode()
+        ).hexdigest()[:16]
 
         return {
             "car_id": car_id,
@@ -200,20 +300,15 @@ class AutoScout24Scraper(BaseScraper):
     def __init__(self, db_path=None):
         from db_helper import DB_PATH
         super().__init__(source_name="autoscout24", db_path=db_path or DB_PATH)
-        try:
-            import cloudscraper
-            self.cloud_session = cloudscraper.create_scraper(
-                browser={'browser': 'chrome', 'platform': 'windows', 'desktop': True}
-            )
-        except ImportError:
-            self.cloud_session = None
 
     def _get_search_url(self, page: int, country: str = "D") -> str:
         """Construiește URL-ul de căutare AutoScout24."""
         # Căutare generală pe piața germană, sortare după cele mai recente
+        from collection_config import PRICE_MAX_EUR, PRICE_MIN_EUR
         return (
             f"{BASE_URL}/lst?atype=C&cy={country}&damaged_listing=exclude"
-            f"&desc=1&page={page}&search_id=1&sort=standard&source=listpage_pagination"
+            f"&pricefrom={int(PRICE_MIN_EUR)}&priceto={int(PRICE_MAX_EUR)}"
+            f"&desc=1&page={page}&search_id=1&sort=age&source=listpage_pagination"
             f"&ustate=N%2CU"
         )
 
@@ -245,17 +340,6 @@ class AutoScout24Scraper(BaseScraper):
 
                 resp = self.fetch_with_retry(url, max_retries=3, timeout=20)
                 if not resp:
-                    # Fallback la cloudscraper
-                    if self.cloud_session:
-                        try:
-                            self.random_sleep(1.0, 2.0)
-                            resp = self.cloud_session.get(url, timeout=25)
-                            if resp.status_code != 200:
-                                resp = None
-                        except Exception:
-                            resp = None
-
-                if not resp:
                     consecutive_empty += 1
                     if consecutive_empty >= 3:
                         logger.warning(f"[AutoScout24] 3 pagini consecutive fără răspuns. Oprim pentru {country}.")
@@ -264,7 +348,29 @@ class AutoScout24Scraper(BaseScraper):
 
                 soup = BeautifulSoup(resp.text, 'html.parser')
 
-                # AutoScout24 folosește diferite selectori (se schimbă periodic)
+                # Sursa primară: __NEXT_DATA__ (listings cu preț brut + URL).
+                page_cars = 0
+                script_tag = soup.find("script", id="__NEXT_DATA__")
+                if script_tag and script_tag.string:
+                    try:
+                        import json as _json
+                        listings = _json.loads(script_tag.string)["props"]["pageProps"]["listings"]
+                    except Exception:
+                        listings = []
+                    for item in listings or []:
+                        parsed = parse_autoscout_listing(
+                            item, default_country={"D": "DE", "A": "AT"}.get(country, country)
+                        )
+                        if parsed:
+                            parsed['source'] = 'autoscout24'
+                            all_cars.append(parsed)
+                            page_cars += 1
+                if page_cars:
+                    consecutive_empty = 0
+                    total_pages_scraped += 1
+                    logger.info(f"[AutoScout24] Pagina {page_num}/{max_pages} ({country}): {page_cars} anunțuri extrase")
+                    continue
+
                 cards = soup.select('article') or soup.select('[data-testid="listing"]') or soup.select('.ListItem_wrapper__TxHWu')
 
                 if not cards:
@@ -279,7 +385,6 @@ class AutoScout24Scraper(BaseScraper):
                     continue
 
                 consecutive_empty = 0
-                page_cars = 0
 
                 for card in cards:
                     parsed = parse_autoscout_card(card, default_country=country)
