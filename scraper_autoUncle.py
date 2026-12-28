@@ -171,7 +171,7 @@ def scrape_autouncle(
 
         # 1. Rulare pe cele mai noi anunturi (created_at_desc)
         for page_num in range(1, max_pages + 1):
-            url = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmax_price%5D=35000&s%5Bsort%5D=created_at_desc&page={page_num}"
+            url = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmin_price%5D=1000&s%5Bmax_price%5D=15000&s%5Bsort%5D=created_at_desc&page={page_num}"
             print(f"    [AutoUncle Daily] Pagina {page_num}/{max_pages} (Cele mai noi)...")
             items = scrape_page(session, url)
             if not items:
@@ -203,7 +203,7 @@ def scrape_autouncle(
         # 2. Rulare rapida pe masini cu pret redus recent (recently_price_dropped)
         print("    [AutoUncle Daily] Scanare sectiune 'Pret redus recent'...")
         for p_drop in range(1, 4):
-            url_drop = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmax_price%5D=35000&s%5Bsort%5D=recently_price_dropped&page={p_drop}"
+            url_drop = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmin_price%5D=1000&s%5Bmax_price%5D=15000&s%5Bsort%5D=recently_price_dropped&page={p_drop}"
             items_drop = scrape_page(session, url_drop)
             if not items_drop:
                 break
@@ -220,7 +220,7 @@ def scrape_autouncle(
             year_results = []
             s = requests.Session()
             for p in range(1, max_pages + 1):
-                url = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmax_price%5D=30000&s%5Bmax_year%5D={year}&s%5Bmin_year%5D={year}&page={p}"
+                url = f"https://www.autouncle.ro/ro/masini-second-hand?s%5Bmax_km%5D=250000&s%5Bmin_price%5D=1000&s%5Bmax_price%5D=15000&s%5Bmax_year%5D={year}&s%5Bmin_year%5D={year}&page={p}"
                 items = scrape_page(s, url)
                 if not items:
                     break

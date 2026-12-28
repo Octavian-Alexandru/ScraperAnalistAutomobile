@@ -138,7 +138,7 @@ def scrape_olx_http_fallback(max_pages: int, early_stopping: bool, known_cars: d
 
     print("    [*] [OLX Fallback] Rulare prin modul HTTP/Cloudscraper + JSON-LD...")
     for page_num in range(1, max_pages + 1):
-        url = f"https://www.olx.ro/auto-masini-moto-ambarcatiuni/autoturisme/?currency=EUR&search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=35000&page={page_num}"
+        url = f"https://www.olx.ro/auto-masini-moto-ambarcatiuni/autoturisme/?currency=EUR&search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=1000&search%5Bfilter_float_price:to%5D=15000&page={page_num}"
         html, status, method = fetch_with_full_fallback(url, timeout=15)
         if not html:
             break
@@ -208,7 +208,7 @@ def scrape_olx_daily(max_pages: int = MAX_PAGES_DEFAULT_DAILY, early_stopping: b
                        else route.continue_())
 
             for page_num in range(1, max_pages + 1):
-                url = f"https://www.olx.ro/auto-masini-moto-ambarcatiuni/autoturisme/?currency=EUR&search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=35000&page={page_num}"
+                url = f"https://www.olx.ro/auto-masini-moto-ambarcatiuni/autoturisme/?currency=EUR&search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=1000&search%5Bfilter_float_price:to%5D=15000&page={page_num}"
                 print(f"    [OLX Daily] Pagina {page_num}/{max_pages} (Cele mai noi)...")
 
                 page_success = False

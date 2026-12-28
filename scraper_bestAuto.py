@@ -115,7 +115,7 @@ def scrape_bestauto_daily(max_pages: int = MAX_PAGES_DEFAULT_DAILY, early_stoppi
                    else route.continue_())
 
         for page_num in range(1, max_pages + 1):
-            url = f"https://www.bestauto.ro/auto/?currency=eur&maxprice=35000&damagedcar=neavariata&order=date&page={page_num}"
+            url = f"https://www.bestauto.ro/auto/?currency=eur&minprice=1000&maxprice=15000&damagedcar=neavariata&order=date&page={page_num}"
             print(f"    [BestAuto Daily] Pagina {page_num}/{max_pages} (Cele mai noi)...")
 
             page_success = False
