@@ -1,13 +1,23 @@
 # FILE: cross_platform_matcher.py
 """
 Sistem de Comparare Cross-Platform (Same Car, Different Price).
-Detectează automat dacă aceeași mașină este listată simultan pe două sau mai multe platforme
-(ex: OLX, Autovit, AutoUncle, CarZZ) la prețuri diferite.
-Permite identificarea imediată a celei mai mici oferte fără căutare manuală!
+Detectează dacă aceeași mașină este listată simultan pe două platforme
+la prețuri diferite.
+
+Potrivirea e strictă (faza 6): aceeași marcă + cheie de model normalizată
+(XC60 != XC90, Seria 2 != Seria 4 — primele două cuvinte ale titlului nu
+ajung), an ±1, kilometraj ±20%, același combustibil, cilindree din titlu
+egală când ambele o declară. Diferența raportată e plafonată la 40% din
+prețul mare: peste, aproape sigur sunt mașini diferite sau o eroare de
+preț, nu o oportunitate. Fiecare potrivire poartă un marcaj de încredere.
 """
 
+import re
 import sys
+import unicodedata
+
 import pandas as pd
+
 from db_helper import get_connection, DB_PATH
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
@@ -16,15 +26,85 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
+# Mărci din două cuvinte (după normalizare, fără cratimă).
+_MULTIWORD_BRANDS = {
+    ("mercedes", "benz"): "mercedes-benz",
+    ("land", "rover"): "land-rover",
+    ("alfa", "romeo"): "alfa-romeo",
+    ("aston", "martin"): "aston-martin",
+}
+_BRAND_ALIASES = {"vw": "volkswagen", "mercedes": "mercedes-benz"}
+# Tokeni de model care cer cifra următoare ca să identifice modelul.
+_MODEL_PREFIXES = {"xc", "seria", "series", "clasa", "class", "s", "v", "x"}
+_FUEL_ALIASES = {
+    "benzina": "benzina", "gasoline": "benzina", "petrol": "benzina",
+    "diesel": "diesel", "electric": "electric", "electrica": "electric",
+    "hybrid": "hybrid", "hibrid": "hybrid", "gpl": "gpl", "lpg": "gpl",
+}
+MAX_CREDIBLE_SAVINGS_PCT = 40.0
+
+
+def _tokens(title) -> list:
+    text = unicodedata.normalize("NFKD", str(title or "").lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", text)
+
+
+def brand_model_key(title):
+    """(marcă, cheie model) normalizate strict, sau (None, None)."""
+    tokens = _tokens(title)
+    if len(tokens) < 2:
+        return None, None
+    if tuple(tokens[:2]) in _MULTIWORD_BRANDS:
+        brand = _MULTIWORD_BRANDS[tuple(tokens[:2])]
+        rest = tokens[2:]
+    else:
+        brand = _BRAND_ALIASES.get(tokens[0], tokens[0])
+        rest = tokens[1:]
+    if not rest:
+        return brand, None
+    first = rest[0]
+    # „XC 60", „Seria 2", „Clasa C": modelul e prefixul + tokenul următor.
+    if first in _MODEL_PREFIXES and len(rest) > 1:
+        return brand, f"{first}{rest[1]}"
+    # „A6", „XC60", „Golf 7": token scurt cu cifră sau al doilea token
+    # scurt numeric/alfa-numeric face parte din identitatea modelului.
+    # „Octavia 1.6" -> tokenii 1,6 sunt cilindree, nu generație de model.
+    is_displacement = (
+        len(rest) > 2 and len(rest[1]) == 1 and rest[1].isdigit()
+        and len(rest[2]) == 1 and rest[2].isdigit()
+    )
+    if len(rest) > 1 and len(rest[1]) <= 3 and any(c.isdigit() for c in rest[1]) and not is_displacement:
+        return brand, f"{first}{rest[1]}"
+    return brand, first
+
+
+def _fuel_key(raw) -> str:
+    tokens = _tokens(raw)
+    return _FUEL_ALIASES.get(tokens[0], tokens[0]) if tokens else ""
+
+
+def _displacement(title):
+    """Cilindreea declarată în titlu (1.6, 2.0...), sau None."""
+    m = re.search(r"\b([0-9])[.,]([0-9])\b", str(title or ""))
+    return float(f"{m.group(1)}.{m.group(2)}") if m else None
+
+
+def _pair_confidence(a, b) -> str:
+    km_diff_pct = abs(a["mileage_km"] - b["mileage_km"]) / max(a["mileage_km"], b["mileage_km"]) * 100
+    if a["year"] == b["year"] and km_diff_pct <= 2:
+        return "ridicată"
+    if abs(a["year"] - b["year"]) <= 1 and km_diff_pct <= 10:
+        return "medie"
+    return "scăzută"
+
 
 def find_cross_platform_duplicates(
     min_price_diff_eur: float = 300.0,
-    db_path: str = DB_PATH
+    db_path: str = DB_PATH,
+    max_savings_pct: float = MAX_CREDIBLE_SAVINGS_PCT,
 ) -> pd.DataFrame:
-    """
-    Găsește mașini identice listate pe platforme diferite la prețuri diferite.
-    Folosește o cheie compozită de potrivire exactă: (year, mileage_km, location, fuel_type).
-    """
+    """Mașini identice pe platforme diferite, cu diferență credibilă de preț."""
     query = """
         SELECT
             car_id, source, url, title, price_eur, year, mileage_km,
@@ -35,54 +115,73 @@ def find_cross_platform_duplicates(
           AND year >= 2010
           AND mileage_km IS NOT NULL
           AND mileage_km > 1000
-          AND location IS NOT NULL
-          AND location != ''
     """
-
     with get_connection(db_path) as conn:
         df = pd.read_sql_query(query, conn)
-
     if df.empty or len(df) < 2:
         return pd.DataFrame()
 
-    # Normalizăm orașul și combustibilul
-    df['fuel_norm'] = df['fuel_type'].fillna('').str.lower().str.strip()
-    df['title_norm'] = df['title'].fillna('').str.lower().str.strip()
-
-    # Extragem prima parte a titlului (marca + model)
-    df['short_title'] = df['title_norm'].apply(lambda t: " ".join(t.split()[:2]))
-
-    # Grupăm după (year, mileage_km, short_title)
-    grouped = df.groupby(['year', 'mileage_km', 'short_title'])
+    df["brand"], df["model_key"] = zip(*df["title"].apply(brand_model_key))
+    df["fuel_key"] = df["fuel_type"].apply(_fuel_key)
+    df["displacement"] = df["title"].apply(_displacement)
+    df = df[df["brand"].notna() & df["model_key"].notna() & (df["fuel_key"] != "")]
 
     matches = []
-    for (year, km, short_title), group in grouped:
-        if len(group) >= 2 and group['source'].nunique() >= 2:
-            group_sorted = group.sort_values(by='price_eur', ascending=False)
-            highest = group_sorted.iloc[0]
-            lowest = group_sorted.iloc[-1]
-
-            diff_eur = highest['price_eur'] - lowest['price_eur']
-            if diff_eur >= min_price_diff_eur and highest['source'] != lowest['source']:
-                diff_pct = round((diff_eur / highest['price_eur']) * 100.0, 1)
-                matches.append({
-                    "title": lowest['title'],
-                    "year": int(year),
-                    "mileage_km": int(km),
-                    "location": lowest.get('location', 'N/A'),
-                    "cheapest_source": lowest['source'].upper(),
-                    "cheapest_price_eur": lowest['price_eur'],
-                    "cheapest_url": lowest['url'],
-                    "expensive_source": highest['source'].upper(),
-                    "expensive_price_eur": highest['price_eur'],
-                    "expensive_url": highest['url'],
-                    "price_diff_eur": diff_eur,
-                    "savings_pct": diff_pct
-                })
+    used_ids = set()
+    for (_brand, _model), group in df.groupby(["brand", "model_key"]):
+        if len(group) < 2 or group["source"].nunique() < 2:
+            continue
+        rows = group.sort_values("price_eur").to_dict("records")
+        for i, cheap in enumerate(rows):
+            if cheap["car_id"] in used_ids:
+                continue
+            best = None
+            for expensive in rows[i + 1:]:
+                if expensive["source"] == cheap["source"] or expensive["car_id"] in used_ids:
+                    continue
+                if abs(int(cheap["year"]) - int(expensive["year"])) > 1:
+                    continue
+                km_max = max(cheap["mileage_km"], expensive["mileage_km"])
+                if abs(cheap["mileage_km"] - expensive["mileage_km"]) > 0.20 * km_max:
+                    continue
+                if cheap["fuel_key"] != expensive["fuel_key"]:
+                    continue
+                d1, d2 = cheap["displacement"], expensive["displacement"]
+                if d1 and d2 and abs(d1 - d2) > 0.05:
+                    continue
+                diff = expensive["price_eur"] - cheap["price_eur"]
+                savings_pct = diff / expensive["price_eur"] * 100 if expensive["price_eur"] else 0
+                if diff < min_price_diff_eur or savings_pct > max_savings_pct:
+                    continue
+                if best is None or diff > best[0]:
+                    best = (diff, savings_pct, expensive)
+            if best is None:
+                continue
+            diff, savings_pct, expensive = best
+            used_ids.add(cheap["car_id"])
+            used_ids.add(expensive["car_id"])
+            matches.append({
+                "title": cheap["title"],
+                "year": int(cheap["year"]),
+                "mileage_km": int(cheap["mileage_km"]),
+                "location": cheap.get("location") or "N/A",
+                "cheapest_source": str(cheap["source"]).upper(),
+                "cheapest_price_eur": cheap["price_eur"],
+                "cheapest_url": cheap["url"],
+                "expensive_source": str(expensive["source"]).upper(),
+                "expensive_price_eur": expensive["price_eur"],
+                "expensive_url": expensive["url"],
+                "price_diff_eur": diff,
+                "savings_pct": round(savings_pct, 1),
+                "confidence": _pair_confidence(cheap, expensive),
+                "model_key": f"{_brand} {_model}",
+            })
 
     df_matches = pd.DataFrame(matches)
     if not df_matches.empty:
-        df_matches = df_matches.sort_values(by='price_diff_eur', ascending=False).reset_index(drop=True)
+        df_matches = df_matches.sort_values(
+            by="price_diff_eur", ascending=False
+        ).reset_index(drop=True)
     return df_matches
 
 
@@ -91,6 +190,4 @@ if __name__ == "__main__":
     duplicates = find_cross_platform_duplicates(min_price_diff_eur=250.0)
     print(f"S-au găsit {len(duplicates)} mașini identice cu diferențe de preț între platforme.")
     if not duplicates.empty:
-        print("\nTop 5 discrepanțe de preț:")
-        cols = ['title', 'cheapest_source', 'cheapest_price_eur', 'expensive_source', 'expensive_price_eur', 'price_diff_eur', 'savings_pct']
-        print(duplicates[cols].head(5).to_string(index=False))
+        print(duplicates.head(5).to_string(index=False))

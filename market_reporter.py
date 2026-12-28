@@ -65,6 +65,36 @@ _HEALTH_STATUS_LABELS = {
 }
 
 
+def safe_url(url) -> str:
+    """URL afișabil sau "" — NaN/None/'nan' nu ajung link în raport."""
+    if url is None:
+        return ""
+    text = str(url).strip()
+    if text.lower() in ("", "nan", "none", "null") or not text.startswith("http"):
+        return ""
+    return text
+
+
+def md_link(title, url) -> str:
+    url = safe_url(url)
+    title = str(title).replace("|", "/")
+    return f"[{title}]({url})" if url else title
+
+
+def price_drop_is_suspect(row, band_min_eur: float = 1000.0) -> bool:
+    """Scădere neverosimilă: >50% dintr-o dată sau preț nou sub banda urmărită.
+
+    De obicei e eroare de extracție / anunț schimbat, nu chilipir — merge
+    în subsecțiunea „de verificat", nu în topul scăderilor credibile.
+    """
+    try:
+        drop_pct = float(row.get("drop_pct") or 0)
+        new_price = float(row.get("new_price") or 0)
+    except (TypeError, ValueError):
+        return True
+    return drop_pct > 50 or new_price < band_min_eur
+
+
 def import_price_basis_label(row) -> str:
     """Baza prețului RO estimat: comparabile stricte sau model ML.
 
@@ -360,7 +390,7 @@ def generate_daily_market_report(
         md_lines.append("| Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |")
         md_lines.append("|---|---|---|---|---|---|")
         for d in arbitrage_deals:
-            link = f"[{d['title']}]({d['url']})" if d['url'] else d['title']
+            link = md_link(d['title'], d.get('url'))
             md_lines.append(
                 f"| {link} | {d['price']:,.0f} € | {d['pred_price']:,.0f} € | **{d['deal_score']}/100** | +{d['net_profit']:,.0f} € | {d['roi_pct']}% |"
             )
@@ -370,14 +400,35 @@ def generate_daily_market_report(
     md_lines.append("\n---\n")
     md_lines.append("## 3. 🔻 Top Scăderi Majore de Preț (Recente)")
     if not drops_df.empty:
-        md_lines.append("| Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |")
-        md_lines.append("|---|---|---|---|---|---|")
-        for _, r in drops_df.head(5).iterrows():
-            title = str(r['title'])[:38]
-            link = f"[{title}]({r['url']})" if r.get('url') else title
-            md_lines.append(
+        from collection_config import PRICE_MIN_EUR
+        suspect_mask = drops_df.apply(
+            lambda r: price_drop_is_suspect(r, PRICE_MIN_EUR), axis=1
+        )
+        credible_drops = drops_df[~suspect_mask]
+        suspect_drops = drops_df[suspect_mask]
+
+        def _drop_row(r):
+            link = md_link(str(r['title'])[:38], r.get('url'))
+            return (
                 f"| {link} | {str(r['source']).upper()} | {r['old_price']:,.0f} € | {r['new_price']:,.0f} € | **-{r['drop_eur']:,.0f} €** | -{r['drop_pct']}% |"
             )
+
+        if not credible_drops.empty:
+            md_lines.append("| Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |")
+            md_lines.append("|---|---|---|---|---|---|")
+            for _, r in credible_drops.head(5).iterrows():
+                md_lines.append(_drop_row(r))
+        else:
+            md_lines.append("*Nicio scădere credibilă peste 200 € în acest interval.*")
+        if not suspect_drops.empty:
+            md_lines.append(
+                "\n⚠️ **De verificat manual** (scădere >50% sau preț nou sub banda "
+                "de colectare — probabil eroare de extracție, nu chilipir):"
+            )
+            md_lines.append("| Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |")
+            md_lines.append("|---|---|---|---|---|---|")
+            for _, r in suspect_drops.head(5).iterrows():
+                md_lines.append(_drop_row(r))
     else:
         md_lines.append("*Nu s-au înregistrat scăderi recente peste 200 €.*")
 
@@ -400,12 +451,15 @@ def generate_daily_market_report(
     if not cross_matches.empty:
         md_lines.append("\n---\n")
         md_lines.append("## 5. 🎯 Oportunități Cross-Platform (Aceeași Mașină la Prețuri Diferite)")
-        md_lines.append("| Mașină | Sursă Ieftină | Preț Minim | Sursă Scumpă | Preț Maxim | Diferență Profitabilă |")
-        md_lines.append("|---|---|---|---|---|---|")
+        md_lines.append("| Mașină | Sursă Ieftină | Preț Minim | Sursă Scumpă | Preț Maxim | Diferență | Încredere |")
+        md_lines.append("|---|---|---|---|---|---|---|")
         for _, r in cross_matches.head(5).iterrows():
-            t = str(r['title'])[:35]
+            t = str(r['title'])[:35].replace("|", "/")
+            cheap_link = md_link(r['cheapest_source'], r.get('cheapest_url'))
+            exp_link = md_link(r['expensive_source'], r.get('expensive_url'))
+            confidence = r.get('confidence') or "—"
             md_lines.append(
-                f"| {t} | [{r['cheapest_source']}]({r['cheapest_url']}) | **{r['cheapest_price_eur']:,.0f} €** | [{r['expensive_source']}]({r['expensive_url']}) | {r['expensive_price_eur']:,.0f} € | **+{r['price_diff_eur']:,.0f} € (-{r['savings_pct']}%)** |"
+                f"| {t} | {cheap_link} | **{r['cheapest_price_eur']:,.0f} €** | {exp_link} | {r['expensive_price_eur']:,.0f} € | **+{r['price_diff_eur']:,.0f} € (-{r['savings_pct']}%)** | {confidence} |"
             )
 
     # 6. Oportunități de Import -> România (țările reale din rezultate)
@@ -421,7 +475,7 @@ def generate_daily_market_report(
 
             def _import_row(r):
                 t = str(r['title'])[:30]
-                url_str = f"[Vezi Oferta]({r['url']})" if r.get('url') else "N/A"
+                url_str = md_link("Vezi Oferta", r.get('url')) if safe_url(r.get('url')) else "N/A"
                 basis = import_price_basis_label(r)
                 return (
                     f"| **{r['origin_country']}** | {t} | {r['foreign_price_eur']:,.0f} € "
