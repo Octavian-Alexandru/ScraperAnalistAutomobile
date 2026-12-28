@@ -139,47 +139,57 @@ def train_xgboost_pipeline(df: pd.DataFrame) -> Tuple[Any, Dict[str, Any]]:
         ]
     )
 
-    xgb_model = XGBRegressor(
-        n_estimators=250,
-        max_depth=8,
-        learning_rate=0.07,
-        subsample=0.85,
-        colsample_bytree=0.85,
-        random_state=42,
-        n_jobs=-1
-    )
+    # Scară de complexitate: dacă fișierul depășește pragul de dimensiune,
+    # gardul reantrenează pe treptele următoare (vezi artifact_guard).
+    ladder = [(250, 8), (160, 7), (100, 6)]
+    trained = {}
 
-    pipeline = Pipeline(steps=[
-        ('preprocessor', preprocessor),
-        ('regressor', xgb_model)
-    ])
+    def _train(n_estimators, max_depth):
+        pipeline = Pipeline(steps=[
+            ('preprocessor', preprocessor),
+            ('regressor', XGBRegressor(
+                n_estimators=n_estimators,
+                max_depth=max_depth,
+                learning_rate=0.07,
+                subsample=0.85,
+                colsample_bytree=0.85,
+                random_state=42,
+                n_jobs=-1
+            ))
+        ])
+        print(f"[*] Antrenăm XGBoost Regressor ({n_estimators} estimators, "
+              f"max_depth={max_depth})...")
+        pipeline.fit(X_train, y_train)
+        y_pred = pipeline.predict(X_test)
+        stats = {
+            "model_type": "XGBoost Regressor",
+            "mae": round(float(mean_absolute_error(y_test, y_pred)), 1),
+            "r2": round(float(r2_score(y_test, y_pred)), 4),
+            "rmse": round(float(root_mean_squared_error(y_test, y_pred)), 1),
+            "features": EXTENDED_FEATURES,
+            "trained_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "train_rows": len(clean_data),
+            "unique_models": clean_data['Model'].nunique(),
+            "xgb_params": {"n_estimators": n_estimators, "max_depth": max_depth},
+        }
+        trained["pipeline"] = pipeline
+        trained["stats"] = stats
+        return {"model": pipeline, **stats}
 
-    print("[*] Antrenăm XGBoost Regressor (250 estimators, max_depth=8)...")
-    pipeline.fit(X_train, y_train)
+    from artifact_guard import save_joblib_guarded
 
-    y_pred = pipeline.predict(X_test)
-    mae = float(mean_absolute_error(y_test, y_pred))
-    r2 = float(r2_score(y_test, y_pred))
-    rmse = float(root_mean_squared_error(y_test, y_pred))
-
-    stats = {
-        "model_type": "XGBoost Regressor",
-        "mae": round(mae, 1),
-        "r2": round(r2, 4),
-        "rmse": round(rmse, 1),
-        "features": EXTENDED_FEATURES,
-        "trained_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "train_rows": len(clean_data),
-        "unique_models": clean_data['Model'].nunique()
-    }
-
-    payload = {
-        "model": pipeline,
-        **stats
-    }
-
+    steps = iter(ladder[1:])
+    payload = _train(*ladder[0])
     os.makedirs("models", exist_ok=True)
-    joblib.dump(payload, MODEL_XGB_PATH)
+    result = save_joblib_guarded(
+        payload, MODEL_XGB_PATH,
+        shrink=lambda: _train(*step) if (step := next(steps, None)) else None,
+    )
+    pipeline, stats = trained["pipeline"], trained["stats"]
+    mae, r2, rmse = stats["mae"], stats["r2"], stats["rmse"]
+    if not result["saved"]:
+        print("[!] Modelul XGBoost nou nu a fost salvat (gard de dimensiune); "
+              "rămâne modelul anterior.")
 
     # De asemenea, actualizăm și `models/price_model.joblib` dacă noul model e mai bun!
     existing_model_path = "models/price_model.joblib"

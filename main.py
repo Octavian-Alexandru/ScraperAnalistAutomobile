@@ -12,7 +12,6 @@ import os
 import re
 import datetime
 import unicodedata
-import joblib
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -339,55 +338,101 @@ def preprocess_pipeline() -> pd.DataFrame:
     return df
 
 
-def train_and_save_model(dataframe: pd.DataFrame):
-    """Antreneaza modelul de pret si il salveaza pe disc in models/price_model.joblib."""
-    print("[*] Incepem antrenarea modelului ML pe datele curate...")
-    os.makedirs("models", exist_ok=True)
+# Scară de complexitate pentru RandomForest: (n_estimators, max_depth,
+# min_samples_leaf). Prima treaptă e implicitul; dacă fișierul salvat
+# depășește pragul de dimensiune, gardul reantrenează pe treptele următoare.
+# Vechea configurație (150 arbori, depth 18, leaf 2, fără compresie) a
+# ajuns la 101,71 MB după recensământ și a blocat push-ul (limita GitHub
+# 100 MB). Doar compresia joblib (compress=3) îl aduce la ~un sfert;
+# scara de mai jos e plasa de siguranță dacă datele cresc mult peste.
+RF_COMPLEXITY_LADDER = [
+    (150, 18, 3),
+    (120, 17, 4),
+    (90, 16, 5),
+    (60, 14, 8),
+]
+# Plafon de rânduri de antrenare: dincolo de el, eșantionarea aleatoare
+# (seed fix) nu mai schimbă practic acuratețea, dar mărimea arborilor și
+# timpul de antrenare rămân mărginite oricât crește recensământul.
+MAX_TRAIN_ROWS = int(os.environ.get("ML_MAX_TRAIN_ROWS") or 80000)
 
-    df_ml = dataframe.dropna(subset=FEATURES + ['price']).copy()
+
+def _train_rf_payload(df_ml, n_estimators, max_depth, min_samples_leaf):
     X = df_ml[FEATURES]
     y = df_ml['price']
-
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42)
 
     preprocessor = ColumnTransformer(
         transformers=[
             ('num', StandardScaler(), ['year', 'mileage_km', 'engine_size']),
-            ('cat', OneHotEncoder(handle_unknown='ignore'), ['Brand', 'Model', 'Trim', 'fuel_type'])
+            ('cat', OneHotEncoder(handle_unknown='ignore'),
+             ['Brand', 'Model', 'Trim', 'fuel_type'])
         ]
     )
-
     model = Pipeline(steps=[
         ('preprocessor', preprocessor),
         ('regressor', RandomForestRegressor(
-            n_estimators=150,
-            max_depth=18,
-            min_samples_split=6,
-            min_samples_leaf=2,
+            n_estimators=n_estimators,
+            max_depth=max_depth,
+            min_samples_split=max(2 * min_samples_leaf, 6),
+            min_samples_leaf=min_samples_leaf,
             random_state=42,
             n_jobs=-1
         ))
     ])
-
     model.fit(X_train, y_train)
     y_pred = model.predict(X_test)
-    mae = mean_absolute_error(y_test, y_pred)
-    r2 = r2_score(y_test, y_pred)
-
-    model_payload = {
+    return {
         "model": model,
-        "mae": round(mae, 1),
-        "r2": round(r2, 4),
+        "mae": round(mean_absolute_error(y_test, y_pred), 1),
+        "r2": round(r2_score(y_test, y_pred), 4),
         "features": FEATURES,
         "trained_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "train_rows": len(df_ml),
-        "unique_models": df_ml['Model'].nunique()
+        "unique_models": df_ml['Model'].nunique(),
+        "rf_params": {"n_estimators": n_estimators, "max_depth": max_depth,
+                      "min_samples_leaf": min_samples_leaf},
     }
 
-    joblib.dump(model_payload, MODEL_PATH)
-    print(f"[+] Model ML salvat cu succes in: {MODEL_PATH}")
-    print(f"    - Acuratete R2:     {r2 * 100:.1f}%")
-    print(f"    - Eroare Medie MAE: +- {mae:,.0f} EUR")
+
+def train_and_save_model(dataframe: pd.DataFrame):
+    """Antreneaza modelul de pret si il salveaza comprimat, cu gard de
+    dimensiune, in models/price_model.joblib (niciodată peste 90 MB)."""
+    print("[*] Incepem antrenarea modelului ML pe datele curate...")
+    os.makedirs("models", exist_ok=True)
+
+    df_ml = dataframe.dropna(subset=FEATURES + ['price']).copy()
+    if len(df_ml) > MAX_TRAIN_ROWS:
+        print(f"    Eșantionăm {MAX_TRAIN_ROWS:,} din {len(df_ml):,} rânduri "
+              f"pentru antrenare (plafon ML_MAX_TRAIN_ROWS).")
+        df_ml = df_ml.sample(n=MAX_TRAIN_ROWS, random_state=42)
+
+    from artifact_guard import save_joblib_guarded
+
+    ladder = iter(RF_COMPLEXITY_LADDER[1:])
+    saved_payload = {}
+
+    def shrink():
+        step = next(ladder, None)
+        if step is None:
+            return None
+        payload = _train_rf_payload(df_ml, *step)
+        saved_payload.update(payload)
+        return payload
+
+    model_payload = _train_rf_payload(df_ml, *RF_COMPLEXITY_LADDER[0])
+    saved_payload.update(model_payload)
+    result = save_joblib_guarded(model_payload, MODEL_PATH, shrink=shrink)
+    if result["saved"]:
+        model_payload = saved_payload
+        print(f"[+] Model ML salvat cu succes in: {MODEL_PATH} "
+              f"({result['size_mb']:.1f} MB comprimat)")
+    else:
+        print(f"[!] Modelul nou nu a fost salvat (gard de dimensiune); "
+              f"rămâne modelul anterior din {MODEL_PATH}.")
+    print(f"    - Acuratete R2:     {model_payload['r2'] * 100:.1f}%")
+    print(f"    - Eroare Medie MAE: +- {model_payload['mae']:,.0f} EUR")
     print(f"    - Modele analizate: {model_payload['unique_models']}")
     return model_payload
 
