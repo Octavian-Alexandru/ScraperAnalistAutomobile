@@ -65,6 +65,8 @@ Toate secretele vin din mediu / GitHub Secrets — nimic hardcodat în cod.
 | `SCRAPER_API_KEY`, `BRIGHT_DATA_PROXY`, `PROXY_LIST` | proxy-uri opționale pentru scrapere |
 | `DB_PATH` | calea bazei SQLite (implicit `data/cars.db`; testele o redirecționează spre un fișier temporar) |
 | `FX_CACHE_PATH`, `IMPORT_CONFIG_PATH` | suprascrieri opționale pentru cache-ul valutar și configul de import |
+| `PRICE_MIN_EUR`, `PRICE_MAX_EUR` | banda de preț colectată (implicit 1000–15000) |
+| `CENSUS_MAX_PAGES_PER_RUN`, `CENSUS_PAGE_CONCURRENCY` | plafon pagini/platformă/run și pagini simultane la recensământ (implicit 120, 3) |
 
 Fără tokenuri setate, pipeline-ul rulează normal, doar că nu trimite alerte.
 
@@ -73,7 +75,37 @@ Fără tokenuri setate, pipeline-ul rulează normal, doar că nu trimite alerte.
 Workflow-ul `.github/workflows/scraper.yml` („Daily Car Market Pipeline”) rulează:
 
 - **Zi** (08:00, 12:00, 16:00, 20:00 UTC): arbitraj rapid, 5 pagini/scraper.
-- **Noapte** (02:00 UTC): deep scrape + retrain ML + curățare anunțuri inactive.
+- **Noapte** (02:00 UTC): recensământ complet în banda de preț + retrain ML +
+  curățare anunțuri inactive (doar pe platformele scanate complet).
+
+## Recensământ și evoluția pieței
+
+Colectarea e focalizată pe banda **1.000–15.000 €** (`PRICE_MIN_EUR` /
+`PRICE_MAX_EUR`, suprascribile din mediu sau `--price-min/--price-max`).
+Modul de zi rămâne incremental rapid; modul de noapte (`--full`) rulează
+recensământul din `census.py`: fiecare platformă activă e paginată până la
+finalul rezultatelor filtrate, câte 2–3 pagini simultan, cu delay politicos
+și oprire curată la 403/429 (fără evaziune anti-bot; platformele blocate
+rămân dezactivate explicit, cu motiv). Plafonul per run
+(`CENSUS_MAX_PAGES_PER_RUN`, implicit 120 pagini/platformă) nu pierde
+progresul: checkpoint-ul din `results/census_checkpoint.json` reia data
+viitoare de unde a rămas, iar raportul zilnic arată acoperirea per
+platformă (complet / continuă de la pagina N / blocat).
+
+Filtrul de preț e server-side unde platforma îl suportă (Autovit, OLX,
+BestAuto, AutoUncle, AutoScout24, Willhaben, Otomoto — ultimul în PLN, cu
+post-filtru exact în EUR) și client-side unde parametrul nu e confirmat
+(PlusAuto, CarZZ, LaJumate); în toate cazurile există post-filtru client-side
+pe prețul convertit în EUR.
+
+Pentru evoluția pieței, fiecare rulare scrie un snapshot datat al
+anunțurilor active (`results/snapshots/YYYY-MM-DD.parquet`, coloane
+esențiale, retenție: zilnic 90 de zile, apoi săptămânal) și agregate
+zilnice (`market_daily` în DB + `results/market_daily.parquet`: active,
+preț median, intrări, scăderi). Raportul compară piața curentă cu acum
+7/30 de zile. Limita onestă: anunțurile din afara benzii nu mai primesc
+actualizări de preț, iar durata de vânzare rămâne o limită inferioară
+observată, nu timpul real de vânzare.
 
 Fiecare run rulează întâi testele, apoi pipeline-ul, apoi comite înapoi pe
 `master` baza de date, parquet-ul ML, modelele și raportul zilnic.
@@ -83,6 +115,7 @@ Fiecare run rulează întâi testele, apoi pipeline-ul, apoi comite înapoi pe
 - `run_daily_pipeline.py` — orchestratorul (scraping → DB → ML → raport/alerte)
 - `scraper_*.py`, `base_scraper.py`, `crawler_engine.py` — colectarea anunțurilor
 - `db_helper.py` — SQLite: anunțuri, istoric preț, interogări
+- `collection_config.py`, `census.py`, `snapshots.py` — banda de preț, recensământ cu checkpoint, snapshot-uri pentru evoluția pieței
 - `valuation_engine.py`, `deal_scorer.py`, `maintenance_estimator.py` — valuare și scoruri
 - `cross_border_arbitrage.py`, `import_cost_calculator.py` — arbitraj de import
 - `alert_dispatcher.py`, `fallback_engine.py`, `telegram_bot.py`, `email_digest.py` — alerte

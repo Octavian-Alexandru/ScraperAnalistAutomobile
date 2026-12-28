@@ -444,6 +444,8 @@ def run_pipeline(
     run_willhaben: bool = False,
     run_otomoto: bool = False,
     use_multi_agent: bool = False,
+    use_census: bool = None,
+    census_max_pages: int = None,
     backup_db: bool = True,
     skip_scraping: bool = False,
     skip_ml: bool = False
@@ -482,6 +484,18 @@ def run_pipeline(
     # -------------------------------------------------------------
     # ETAPA 1: RULARE SCRAPERE (13 PLATFORME - 10 RO + 3 VEST)
     # -------------------------------------------------------------
+    # Reparare idempotentă a prețurilor istorice cu moneda simbol '€'
+    # (bug Autovit: price_eur era ~5% sub prețul afișat).
+    try:
+        from db_helper import repair_symbol_currency_prices
+        repaired = repair_symbol_currency_prices(DB_PATH)
+        if any(repaired.values()):
+            print(f"[*] Prețuri istorice reparate (moneda '€'): {repaired}")
+    except Exception as e:
+        print(f"[!] Repararea prețurilor istorice a eșuat: {e}")
+
+    census_records = []
+    census_mode = (not daily_mode) if use_census is None else use_census
     health_records = []
     if not skip_scraping:
         print("\n[ETAPA 1/4] Rulare Scrapere Active...")
@@ -532,6 +546,44 @@ def run_pipeline(
             )
             health_records.extend(disabled_records)
 
+            if census_mode:
+                # Recensământ complet în banda de preț (implicit
+                # 1.000-15.000 EUR): paginare până la finalul
+                # rezultatelor filtrate, 2-3 pagini simultan per
+                # platformă, ritm politicos, checkpoint persistent —
+                # plafonul per run continuă data viitoare, nu de la zero.
+                from census import run_census
+                enabled_sources = [src for _n, src, _m, _f in enabled_entries]
+                print(f"[*] RECENSĂMÂNT complet în banda de preț pentru: {', '.join(enabled_sources)}")
+                census_records = run_census(
+                    sources=enabled_sources,
+                    max_pages_per_platform=census_max_pages,
+                    db_path=DB_PATH,
+                )
+                name_by_source = {src: name for name, src, _m, _f in enabled_entries}
+                for rec in census_records:
+                    rec["platform"] = name_by_source.get(rec["source"], rec["platform"])
+                    health_records.append({
+                        "platform": rec["platform"], "source": rec["source"],
+                        "status": "failed" if rec.get("error") else (
+                            "ok" if rec["listings_in_band"] > 0 else "zero_results"),
+                        "listings_processed": rec["listings_in_band"],
+                        "listings_new": 0, "duration_sec": None,
+                        "error": rec.get("error"),
+                    })
+                    stare = "complet" if rec["exhausted"] else f"continuă de la pagina {rec['next_page']}"
+                    print(f"    [{rec['platform']}] {rec['pages_done']} pagini, "
+                          f"{rec['listings_in_band']} în bandă, {rec['out_of_band']} în afara benzii, {stare}"
+                          + (f", eroare: {rec['error']}" if rec.get("error") else ""))
+                try:
+                    new_by_source = count_new_listings_by_source(pipeline_start_ts, DB_PATH)
+                    for rec in health_records:
+                        rec["listings_new"] = new_by_source.get(rec.get("source"), 0)
+                    record_scraper_health(health_records, pipeline_start_ts, DB_PATH)
+                except Exception as e:
+                    print(f"[!] Nu am putut persista sănătatea scraperelor: {e}")
+                enabled_entries = []  # recensământul înlocuiește scraperele clasice
+
             specs = [(name, module, func) for name, _src, module, func in enabled_entries]
             source_by_name = {name: src for name, src, _m, _f in enabled_entries}
             tasks, import_failures = load_scraper_tasks(specs)
@@ -559,7 +611,8 @@ def run_pipeline(
                         run_scraper_task_detailed(name, fn, daily_mode, max_pages)
                     )
             for rec in health_records:
-                rec.setdefault("source", source_by_name.get(rec["platform"]))
+                if rec.get("source") is None:
+                    rec["source"] = source_by_name.get(rec["platform"])
 
             ok_scrapers = [r for r in health_records if r["status"] in ("ok", "zero_results")]
             failed_scrapers = [r for r in health_records if r["status"] in ("failed", "import_failed")]
@@ -595,19 +648,43 @@ def run_pipeline(
             # Inactivarea se face doar la deep-scrape-ul de noapte.
             print("    Inactivare sărită în modul zi (scanare parțială); se face la deep-scrape.")
         else:
-            ok_sources = [
-                r["source"] for r in health_records
-                if r["status"] in ("ok", "zero_results") and r.get("source")
-            ]
-            inactive_marked = mark_inactive_listings(
-                days_threshold=14, sources=ok_sources or None
-            )
-            print(f"    Anunturi marcate inactive:  {inactive_marked} (surse scanate complet: {len(ok_sources)})")
+            if census_records:
+                # Doar platformele al căror recensământ s-a încheiat:
+                # la acoperire parțială, nevăzutele pot fi dincolo de
+                # checkpoint, nu vândute.
+                ok_sources = sorted({r["source"] for r in census_records if r["exhausted"]})
+            else:
+                ok_sources = [
+                    r["source"] for r in health_records
+                    if r["status"] in ("ok", "zero_results") and r.get("source")
+                ]
+            if ok_sources:
+                inactive_marked = mark_inactive_listings(
+                    days_threshold=14, sources=ok_sources
+                )
+                print(f"    Anunturi marcate inactive:  {inactive_marked} (surse scanate complet: {len(ok_sources)})")
+            else:
+                print("    Inactivare sărită: nicio sursă scanată complet în această rulare.")
         # Optimizare indexuri si WAL checkpoint
         from db_optimizer import optimize_database
         optimize_database(DB_PATH)
     except Exception as e:
         print(f"[!] Eroare la mentenanta DB: {e}")
+
+    # Snapshot zilnic + agregate pentru evoluția pieței (results/ e
+    # comis de CI, deci istoricul supraviețuiește între run-uri).
+    try:
+        from db_helper import record_market_snapshot
+        from snapshots import write_daily_snapshot, prune_snapshots, export_market_daily
+        from collection_config import SNAPSHOT_DIR
+        record_market_snapshot(db_path=DB_PATH,
+                               mode="night_full" if not daily_mode else "day_fast")
+        snap_path = write_daily_snapshot(DB_PATH, out_dir=SNAPSHOT_DIR)
+        export_market_daily(DB_PATH)
+        pruned = prune_snapshots(SNAPSHOT_DIR)
+        print(f"    Snapshot piață: {snap_path} (pruned: {len(pruned)})")
+    except Exception as e:
+        print(f"[!] Snapshot-ul zilnic a eșuat: {e}")
 
     stats = get_db_stats(DB_PATH)
     print(f"    Total anunturi in SQLite:   {stats['total_listings']:,}")
@@ -752,7 +829,22 @@ def run_pipeline(
     try:
         print("\n[*] Compilare Raport Zilnic Automat de Piata...")
         from market_reporter import generate_daily_market_report
-        rep_path = generate_daily_market_report(db_path=DB_PATH, send_discord=True, send_telegram=True, scraper_health=health_records or None)
+        coverage = census_records or None
+        if coverage is None:
+            try:
+                from census import load_checkpoint, PLATFORMS
+                from collection_config import CHECKPOINT_PATH
+                ckpt = load_checkpoint(CHECKPOINT_PATH)
+                coverage = [{
+                    "platform": PLATFORMS[k].name if k in PLATFORMS else k,
+                    "pages_done": v.get("last_run_pages", 0),
+                    "listings_in_band": v.get("last_run_listings", 0),
+                    "out_of_band": 0, "exhausted": v.get("exhausted", False),
+                    "next_page": v.get("next_page", 1), "error": None,
+                } for k, v in ckpt.items()] or None
+            except Exception:
+                coverage = None
+        rep_path = generate_daily_market_report(db_path=DB_PATH, send_discord=True, send_telegram=True, scraper_health=health_records or None, census_records=coverage)
         print(f"    [OK] Raport generat si salvat la: {rep_path}")
     except Exception as e:
         print(f"[!] Eroare la generarea raportului de piata: {e}")
@@ -794,6 +886,11 @@ def main():
     parser.add_argument("--no-backup", action="store_true", help="Dezactiveaza backup-ul automat al bazei de date")
     parser.add_argument("--skip-scraping", action="store_true", help="Sari peste etapa de scraping")
     parser.add_argument("--skip-ml", action="store_true", help="Sari peste etapa de antrenare ML")
+    parser.add_argument("--census", action="store_true", help="Forțează recensământul complet în banda de preț (implicit la --full)")
+    parser.add_argument("--no-census", action="store_true", help="Dezactivează recensământul la --full (scrapere clasice)")
+    parser.add_argument("--census-max-pages", type=int, default=None, help="Plafon pagini/platformă/run la recensământ (implicit CENSUS_MAX_PAGES_PER_RUN=120)")
+    parser.add_argument("--price-min", type=float, default=None, help="Preț minim EUR colectare (implicit 1000)")
+    parser.add_argument("--price-max", type=float, default=None, help="Preț maxim EUR colectare (implicit 15000)")
     args = parser.parse_args()
 
     # Daca se alege --full si utilizatorul nu a setat manual alt numar de pagini, scanam 25 pagini
@@ -809,6 +906,10 @@ def main():
         args.willhaben or args.otomoto
     )
 
+    if args.price_min is not None:
+        os.environ["PRICE_MIN_EUR"] = str(args.price_min)
+    if args.price_max is not None:
+        os.environ["PRICE_MAX_EUR"] = str(args.price_max)
     _started = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
         _run_pipeline_cli(args, run_all, max_pages)
@@ -851,6 +952,8 @@ def _run_pipeline_cli(args, run_all, max_pages):
         run_willhaben=args.willhaben,
         run_otomoto=args.otomoto,
         use_multi_agent=args.multi_agent,
+        use_census=(True if args.census else False if args.no_census else None),
+        census_max_pages=args.census_max_pages or (args.pages if args.full and args.pages != 5 else None),
         backup_db=not args.no_backup,
         skip_scraping=args.skip_scraping,
         skip_ml=args.skip_ml

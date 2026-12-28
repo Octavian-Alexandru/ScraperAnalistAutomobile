@@ -23,7 +23,10 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-from db_helper import get_db_stats, get_price_drops, get_latest_scraper_health, DB_PATH
+from db_helper import (
+    get_db_stats, get_price_drops, get_latest_scraper_health,
+    get_market_daily_history, DB_PATH,
+)
 from liquidity_tracker import get_top_liquid_models
 from cross_platform_matcher import find_cross_platform_duplicates
 from deal_scorer import compute_deal_score
@@ -94,12 +97,169 @@ def format_scraper_health_section(health_records) -> list:
     return lines
 
 
+def _fmt_int(value) -> str:
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _fmt_eur(value) -> str:
+    try:
+        return f"{float(value):,.0f} €"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _variation(now, then):
+    """(diferență, variație %) sau (None, None) dacă nu se poate calcula."""
+    try:
+        now_f, then_f = float(now), float(then)
+    except (TypeError, ValueError):
+        return None, None
+    if then_f == 0:
+        return now_f - then_f, None
+    return now_f - then_f, (now_f - then_f) / then_f * 100
+
+
+def format_market_evolution_section(history) -> list:
+    """Secțiunea 8: evoluția pieței din agregatele zilnice (linia 'ALL').
+
+    Funcție pură: primește istoricul (dict-uri ca din get_market_daily_history)
+    și compară ultima zi cu ~7 și ~30 de zile în urmă — sau cu cea mai veche
+    zi disponibilă, dacă istoricul e mai scurt. Sub 2 zile de date spune
+    onest că nu există încă o evoluție de arătat.
+    """
+    lines = ["\n---\n", "## 8. 📈 Evoluția Pieței"]
+
+    all_rows = []
+    for r in history or []:
+        if not isinstance(r, dict) or r.get("source") != "ALL":
+            continue
+        try:
+            day = datetime.date.fromisoformat(str(r.get("snapshot_date"))[:10])
+        except (TypeError, ValueError):
+            continue
+        all_rows.append((day, r))
+    # O singură linie per zi (ultima câștigă), ordonat cronologic.
+    by_day = dict(sorted(all_rows, key=lambda x: x[0]))
+    days = sorted(by_day)
+
+    if len(days) < 2:
+        lines.append(
+            f"*Date insuficiente pentru evoluție: {len(days)} "
+            f"{'zi' if len(days) == 1 else 'zile'} de agregate zilnice "
+            "(minim 2). Secțiunea se populează după următoarele rulări zilnice.*"
+        )
+        return lines
+
+    latest_day = days[-1]
+    latest = by_day[latest_day]
+
+    def _reference(target_days):
+        """Ziua de referință pentru ~target_days în urmă (cea mai veche, la nevoie)."""
+        target = latest_day - datetime.timedelta(days=target_days)
+        candidates = [d for d in days if d < latest_day and d <= target]
+        if candidates:
+            return max(candidates)
+        return days[0]  # istoric mai scurt decât ținta: cea mai veche zi
+
+    lines.append(
+        "| Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |"
+    )
+    lines.append("|---|---|---|---|---|---|")
+    lines.append(
+        f"| Acum | {latest_day.isoformat()} | {_fmt_int(latest.get('active_listings'))} "
+        f"| — | {_fmt_eur(latest.get('median_price_eur'))} | — |"
+    )
+
+    seen_refs = set()
+    for target_days in (7, 30):
+        ref_day = _reference(target_days)
+        if ref_day in seen_refs:
+            continue  # același reper pentru ambele ținte: o singură linie
+        seen_refs.add(ref_day)
+        ref = by_day[ref_day]
+        actual_days = (latest_day - ref_day).days
+        label = f"Acum {actual_days} {'zi' if actual_days == 1 else 'zile'}"
+        if ref_day == days[0] and actual_days < target_days:
+            label += " (cea mai veche disponibilă)"
+
+        active_diff, active_pct = _variation(
+            latest.get("active_listings"), ref.get("active_listings")
+        )
+        if active_diff is None:
+            active_var = "—"
+        elif active_pct is None:
+            active_var = f"{active_diff:+,.0f}"
+        else:
+            active_var = f"{active_diff:+,.0f} ({active_pct:+.1f}%)"
+
+        _, median_pct = _variation(
+            latest.get("median_price_eur"), ref.get("median_price_eur")
+        )
+        median_var = f"{median_pct:+.1f}%" if median_pct is not None else "—"
+
+        lines.append(
+            f"| {label} | {ref_day.isoformat()} | {_fmt_int(ref.get('active_listings'))} "
+            f"| {active_var} | {_fmt_eur(ref.get('median_price_eur'))} | {median_var} |"
+        )
+
+    if latest.get("new_listings_today") is not None or latest.get("price_drops_today") is not None:
+        lines.append(
+            f"\nUltima zi ({latest_day.isoformat()}): "
+            f"{_fmt_int(latest.get('new_listings_today'))} anunțuri noi, "
+            f"{_fmt_int(latest.get('price_drops_today'))} cu scăderi de preț."
+        )
+    return lines
+
+
+def format_census_coverage_section(records) -> list:
+    """Secțiunea 9: acoperirea recensământului per platformă (filtru preț).
+
+    Funcție pură: records = dict-uri cu cheile platform, pages_done,
+    listings_in_band, out_of_band, exhausted, next_page, error.
+    """
+    lines = [
+        "\n---\n",
+        "## 9. 🗂️ Acoperire Recensământ (filtru 1.000–15.000 €)",
+    ]
+    if not records:
+        lines.append("*Niciun recensământ înregistrat încă.*")
+        return lines
+
+    lines.append(
+        "| Platformă | Pagini parcurse | Anunțuri în filtru | În afara filtrului | Stare |"
+    )
+    lines.append("|---|---|---|---|---|")
+    for r in records:
+        if not isinstance(r, dict):
+            continue
+        if r.get("error"):
+            state = f"⛔ blocat: {str(r['error'])[:80].replace('|', '/')}"
+        elif r.get("exhausted"):
+            state = "✅ complet"
+        elif r.get("next_page"):
+            state = f"▶️ continuă de la pagina {r['next_page']}"
+        else:
+            state = "▶️ în curs"
+        platform = str(r.get("platform") or "—").replace("|", "/")
+        lines.append(
+            f"| {platform} | {_fmt_int(r.get('pages_done'))} "
+            f"| {_fmt_int(r.get('listings_in_band'))} "
+            f"| {_fmt_int(r.get('out_of_band'))} | {state} |"
+        )
+    return lines
+
+
 def generate_daily_market_report(
     db_path: str = DB_PATH,
     output_dir: str = "results",
     send_discord: bool = True,
     send_telegram: bool = True,
-    scraper_health=None
+    scraper_health=None,
+    market_history=None,
+    census_records=None
 ) -> str:
     """
     Generează raportul complet de piață și îl salvează pe disc.
@@ -302,6 +462,19 @@ def generate_daily_market_report(
     try:
         health = scraper_health if scraper_health is not None else get_latest_scraper_health(db_path)
         md_lines.extend(format_scraper_health_section(health))
+    except Exception:
+        pass
+
+    # 8. Evoluția pieței din agregatele zilnice (market_daily, linia ALL)
+    try:
+        history = market_history if market_history is not None else get_market_daily_history(db_path=db_path)
+        md_lines.extend(format_market_evolution_section(history))
+    except Exception:
+        pass
+
+    # 9. Acoperirea recensământului (records injectate de pipeline)
+    try:
+        md_lines.extend(format_census_coverage_section(census_records))
     except Exception:
         pass
 
