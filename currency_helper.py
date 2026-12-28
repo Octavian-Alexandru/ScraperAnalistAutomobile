@@ -28,6 +28,21 @@ DEFAULT_RATES = {
     "RON": 1.0
 }
 
+# Simboluri/aliasuri întâlnite în anunțuri -> cod ISO. Fără normalizare,
+# '€' era tratat ca monedă străină necunoscută și primea cursul EUR/RON
+# (5.09), deci un preț de 24.990 € devenea ~4.910 EUR.
+CURRENCY_ALIASES = {
+    "€": "EUR",
+    "EURO": "EUR",
+    "LEI": "RON",
+    "$": "USD",
+}
+
+
+def _normalize_currency(currency: Any) -> str:
+    curr = str(currency or "").strip().upper()
+    return CURRENCY_ALIASES.get(curr, curr)
+
 
 def fetch_live_bnr_rate(currency: str = "EUR") -> Optional[float]:
     """Încearcă preluarea cursului valutar dintr-un API public deschis BNR / Exchange."""
@@ -89,10 +104,17 @@ def get_exchange_rate(currency: str = "EUR") -> Dict[str, Any]:
     folosind lanțul de fallback:
     1. Live API
     2. Cache disc
-    3. Valoare prestabilită garantată
+    3. Valoare prestabilită (doar pentru monedele din DEFAULT_RATES)
+
+    Pentru o monedă necunoscută, fără rată live/cache/prestabilită,
+    returnează ``{"rate": None, "source": "unknown", ...}`` — nu inventează
+    cursul EUR (5.09), cum făcea înainte. Apelanții trebuie să trateze
+    ``rate is None`` (vezi convert_to_eur).
     """
-    curr = currency.upper().strip()
-    if curr in ["RON", "LEI"]:
+    curr = _normalize_currency(currency)
+    if not curr:
+        return {"rate": None, "source": "unknown", "currency": curr}
+    if curr == "RON":
         return {"rate": 1.0, "source": "identity", "currency": "RON"}
 
     # Nivel 1: Live API
@@ -115,27 +137,39 @@ def get_exchange_rate(currency: str = "EUR") -> Dict[str, Any]:
     if cached_rate:
         return {"rate": cached_rate, "source": "disk_cache", "currency": curr}
 
-    # Nivel 3: Valoare prestabilită (Hardcoded Fallback)
-    fallback_rate = DEFAULT_RATES.get(curr, 5.09)
-    return {"rate": fallback_rate, "source": "hardcoded_fallback", "currency": curr}
+    # Nivel 3: Valoare prestabilită (Hardcoded Fallback), doar dacă există.
+    # Monedă necunoscută fără rată cunoscută: rate None, nu 5.09 inventat.
+    if curr not in DEFAULT_RATES:
+        return {"rate": None, "source": "unknown", "currency": curr}
+    return {"rate": DEFAULT_RATES[curr], "source": "hardcoded_fallback", "currency": curr}
 
 
 def convert_to_eur(price: float, currency: str) -> float:
-    """Convertește orice sumă în EUR folosind mecanismul de fallback."""
+    """
+    Convertește orice sumă în EUR folosind mecanismul de fallback.
+
+    Aliasurile ('€'/'EURO' -> EUR, 'LEI' -> RON, '$' -> USD) sunt
+    normalizate înainte de conversie, deci un preț în '€' rămâne neschimbat
+    și nu atinge rețeaua. Dacă moneda e necunoscută și nu are rată cunoscută
+    (get_exchange_rate returnează rate None), prețul e returnat neschimbat —
+    preferăm o valoare nemodificată uneia convertite cu un curs inventat.
+    """
     if not price or price <= 0:
         return 0.0
-    curr = str(currency).upper().strip()
+    curr = _normalize_currency(currency)
     if curr == "EUR":
         return round(float(price), 2)
-    elif curr in ["RON", "LEI"]:
-        rate_info = get_exchange_rate("EUR")
-        eur_ron_rate = rate_info["rate"]
-        return round(float(price) / eur_ron_rate, 2)
+    elif curr == "RON":
+        eur_ron_rate = get_exchange_rate("EUR")["rate"]
+        if eur_ron_rate:
+            return round(float(price) / eur_ron_rate, 2)
     else:
         # Monede internaționale (PLN, USD, GBP, CHF, HUF etc.) -> RON -> EUR
-        curr_info = get_exchange_rate(curr)
-        eur_info = get_exchange_rate("EUR")
-        if curr_info["rate"] and eur_info["rate"] > 0:
-            ron_val = float(price) * curr_info["rate"]
-            return round(ron_val / eur_info["rate"], 2)
+        curr_rate = get_exchange_rate(curr)["rate"]
+        if curr_rate:
+            eur_ron_rate = get_exchange_rate("EUR")["rate"]
+            if eur_ron_rate:
+                ron_val = float(price) * curr_rate
+                return round(ron_val / eur_ron_rate, 2)
+    # Monedă necunoscută / rată indisponibilă: preț neschimbat (documentat).
     return round(float(price), 2)

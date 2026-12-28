@@ -41,6 +41,19 @@ def normalize_number(text: Optional[str]) -> Optional[int]:
     return int(digits) if digits else None
 
 
+# Sufixul live de pe cardurile Autovit e simbolul '€', nu codul 'EUR'
+# (la fel, prețurile în lei apar ca 'lei'). Fără mapare, '€' ajungea ca
+# monedă necunoscută în conversie și prețul era împărțit la cursul EUR/RON.
+_CURRENCY_MAP = {'€': 'EUR', 'eur': 'EUR', 'lei': 'RON', 'ron': 'RON'}
+
+
+def _normalize_currency(raw: Optional[str]) -> str:
+    text = (raw or '').strip()
+    if not text:
+        return 'EUR'
+    return _CURRENCY_MAP.get(text.lower(), text.upper())
+
+
 def parse_autovit_card(element) -> Dict[str, Any]:
     soup = None
     if isinstance(element, str):
@@ -69,7 +82,9 @@ def parse_autovit_card(element) -> Dict[str, Any]:
         price_el = soup.select_one('h3')
         currency_el = price_el.find_next_sibling('p') if price_el else None
         data['price'] = normalize_number(price_el.get_text(strip=True)) if price_el else None
-        data['currency'] = currency_el.get_text(strip=True) if currency_el else 'EUR'
+        data['currency'] = _normalize_currency(
+            currency_el.get_text(strip=True) if currency_el else None
+        )
 
         list_items = soup.select('ul.ooa-1o0axny li p, ul li p')
         data['location'] = list_items[0].get_text(strip=True) if len(list_items) >= 1 else None
@@ -100,7 +115,7 @@ def parse_autovit_card(element) -> Dict[str, Any]:
                     data['mileage_km'] = fb['mileage_km']
                 if not data.get('price') and fb.get('price'):
                     data['price'] = fb['price']
-                    data['currency'] = fb.get('currency', 'EUR')
+                    data['currency'] = _normalize_currency(fb.get('currency'))
             except Exception:
                 pass
 
@@ -123,7 +138,7 @@ def scrape_autovit_http_fallback(max_pages: int, early_stopping: bool, known_car
 
     print("    [*] [Autovit Fallback] Rulare prin modul HTTP/Cloudscraper + JSON-LD...")
     for page_num in range(1, max_pages + 1):
-        url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Ato%5D=35000&search%5Border%5D=created_at%3Adesc&page={page_num}"
+        url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Afrom%5D=1000&search%5Bfilter_float_price%3Ato%5D=15000&search%5Border%5D=created_at%3Adesc&page={page_num}"
         html, status, method = fetch_with_full_fallback(url, timeout=15)
         if not html:
             break
@@ -192,7 +207,7 @@ def scrape_autovit_daily(max_pages: int = MAX_PAGES_DEFAULT_DAILY, early_stoppin
                        else route.continue_())
 
             for page_num in range(1, max_pages + 1):
-                url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Ato%5D=35000&search%5Border%5D=created_at%3Adesc&page={page_num}"
+                url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Afrom%5D=1000&search%5Bfilter_float_price%3Ato%5D=15000&search%5Border%5D=created_at%3Adesc&page={page_num}"
                 print(f"    [Autovit Daily] Pagina {page_num}/{max_pages} (Cele mai noi)...")
 
                 page_success = False
@@ -264,7 +279,7 @@ def scrape_year_worker(year: int, max_pages: int) -> List[Dict[str, Any]]:
                    else route.continue_())
 
         for page_num in range(1, max_pages + 1):
-            url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Ato%5D=25000&search%5Bfilter_float_year%3Afrom%5D={year}&search%5Bfilter_float_year%3Ato%5D={year}&search%5Border%5D=created_at%3Adesc&page={page_num}"
+            url = f"https://www.autovit.ro/autoturisme?search%5Bfilter_float_mileage%3Ato%5D=250000&search%5Bfilter_float_price%3Afrom%5D=1000&search%5Bfilter_float_price%3Ato%5D=15000&search%5Bfilter_float_year%3Afrom%5D={year}&search%5Bfilter_float_year%3Ato%5D={year}&search%5Border%5D=created_at%3Adesc&page={page_num}"
             try:
                 page.goto(url, timeout=30000)
                 page.wait_for_selector('article[data-id]', timeout=10000)

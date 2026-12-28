@@ -129,6 +129,26 @@ def init_db(db_path: str = DB_PATH):
             );
         """)
 
+        # 2e. Agregate zilnice de piață (o linie per zi și sursă, plus 'ALL'):
+        # baza pentru evoluția pieței în raport și pentru exportul Parquet.
+        # Upsert pe (snapshot_date, source) — rerularea în aceeași zi
+        # suprascrie agregatul zilei, nu îl dublează.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS market_daily (
+                snapshot_date TEXT NOT NULL,
+                source TEXT NOT NULL,
+                recorded_at TEXT,
+                mode TEXT,
+                active_listings INTEGER DEFAULT 0,
+                total_listings INTEGER DEFAULT 0,
+                new_listings_today INTEGER DEFAULT 0,
+                median_price_eur REAL,
+                avg_price_eur REAL,
+                price_drops_today INTEGER DEFAULT 0,
+                PRIMARY KEY (snapshot_date, source)
+            );
+        """)
+
         # 3. Indecsi de performanta pentru cautare ultra-rapida
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_url ON listings(url);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_country ON listings(country);")
@@ -163,6 +183,84 @@ def normalize_price_eur(price: Any, currency: Any) -> Optional[float]:
         if curr_str in ["RON", "LEI"]:
             return round(p / CURS_EUR, 2)
         return round(p, 2)
+
+
+def repair_symbol_currency_prices(db_path: str = DB_PATH) -> Dict[str, int]:
+    """
+    Repară prețurile istorice salvate cu moneda-simbol '€' (sufixul live
+    Autovit, înainte de maparea la 'EUR'): acele prețuri fuseseră convertite
+    ca monedă necunoscută cu cursul EUR/RON, deci price_eur e de ~5x mai mic
+    decât original_price, care e de fapt deja în EUR.
+
+    - listings:      price_eur = original_price, currency = 'EUR'
+    - price_history: la fel
+    - initial_price_eur: recalculat din prima înregistrare price_history
+      (cronologic) pentru anunțurile atinse de reparare, unde există istoric
+
+    Doar rândurile cu currency = '€' și original_price NOT NULL sunt atinse.
+    Idempotentă: a doua rulare nu mai găsește rânduri '€' și returnează zerouri.
+    Returnează counts: {"listings": n, "price_history": n, "initial_price_eur": n}.
+    """
+    init_db(db_path)
+    counts = {"listings": 0, "price_history": 0, "initial_price_eur": 0}
+    with get_connection(db_path) as conn:
+        cursor = conn.cursor()
+
+        # Anunțurile atinse (din listings sau doar din istoric) — pentru
+        # recalcularea initial_price_eur după repararea istoricului.
+        # Tabel temporar, ca să nu depindem de limita de parametri SQLite
+        # dacă sunt mii de anunțuri de reparat.
+        cursor.execute(
+            "CREATE TEMP TABLE _repair_symbol_currency_affected (car_id TEXT PRIMARY KEY)"
+        )
+        cursor.execute("""
+            INSERT OR IGNORE INTO _repair_symbol_currency_affected (car_id)
+            SELECT car_id FROM listings
+            WHERE currency = '€' AND original_price IS NOT NULL
+            UNION
+            SELECT car_id FROM price_history
+            WHERE currency = '€' AND original_price IS NOT NULL
+        """)
+        cursor.execute("SELECT COUNT(*) FROM _repair_symbol_currency_affected")
+        if cursor.fetchone()[0] == 0:
+            cursor.execute("DROP TABLE _repair_symbol_currency_affected")
+            return counts
+
+        cursor.execute("""
+            UPDATE listings
+            SET price_eur = original_price, currency = 'EUR'
+            WHERE currency = '€' AND original_price IS NOT NULL
+        """)
+        counts["listings"] = cursor.rowcount
+
+        cursor.execute("""
+            UPDATE price_history
+            SET price_eur = original_price, currency = 'EUR'
+            WHERE currency = '€' AND original_price IS NOT NULL
+        """)
+        counts["price_history"] = cursor.rowcount
+
+        first_history_price = """(
+            SELECT ph.price_eur FROM price_history ph
+            WHERE ph.car_id = listings.car_id
+            ORDER BY ph.recorded_at ASC, ph.id ASC
+            LIMIT 1
+        )"""
+        cursor.execute(f"""
+            UPDATE listings
+            SET initial_price_eur = {first_history_price}
+            WHERE car_id IN (SELECT car_id FROM _repair_symbol_currency_affected)
+              AND EXISTS (
+                  SELECT 1 FROM price_history ph WHERE ph.car_id = listings.car_id
+              )
+              AND (initial_price_eur IS NULL
+                   OR initial_price_eur != {first_history_price})
+        """)
+        counts["initial_price_eur"] = cursor.rowcount
+
+        cursor.execute("DROP TABLE _repair_symbol_currency_affected")
+        conn.commit()
+    return counts
 
 
 _is_draining_recovery = False
@@ -827,3 +925,194 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
             """
             df = pd.read_sql_query(query, conn, params=(f"{today_prefix}%",))
     return df
+
+def _snapshot_date_str(snapshot_date=None) -> str:
+    """Normalizează o dată (None/date/datetime/str) la 'YYYY-MM-DD'."""
+    if snapshot_date is None:
+        return datetime.date.today().isoformat()
+    if isinstance(snapshot_date, datetime.datetime):
+        return snapshot_date.date().isoformat()
+    if isinstance(snapshot_date, datetime.date):
+        return snapshot_date.isoformat()
+    return str(snapshot_date).strip()[:10]
+
+
+def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None) -> list:
+    """
+    Calculează și persistă (upsert) agregatul zilnic de piață în `market_daily`:
+    o linie per sursă cu anunțuri active, plus linia totală 'ALL'.
+    Rerularea în aceeași zi suprascrie liniile zilei (PK snapshot_date+source).
+
+    Definiții:
+    - active/total: anunțuri active / toate anunțurile sursei în DB;
+    - new_listings_today: first_seen în ziua snapshot-ului (activ sau nu);
+    - median/avg: doar anunțuri active cu price_eur >= 500 (sub prag sunt
+      prețuri-jucărie/erori); mediana e calculată în Python, None fără prețuri;
+    - price_drops_today: anunțuri distincte cu cel puțin o înregistrare în
+      price_history în ziua snapshot-ului al cărei preț e mai mic decât
+      înregistrarea anterioară a aceluiași anunț (prima înregistrare nu
+      contează ca scădere). Aproximare simplă și corectă: nu depinde de
+      price_drop_count, care e cumulativ și nu spune când a fost scăderea.
+
+    Returnează liniile scrise ca listă de dict-uri ('ALL' primul).
+    """
+    import statistics
+
+    init_db(db_path)
+    snap = _snapshot_date_str(snapshot_date)
+    recorded_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with get_connection(db_path) as conn:
+        cursor = conn.cursor()
+
+        # Numărători per sursă (inclusiv inactivele sursei, pentru total/new)
+        cursor.execute(
+            """SELECT source,
+                      COUNT(*) AS total,
+                      SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
+                      SUM(CASE WHEN substr(first_seen, 1, 10) = ? THEN 1 ELSE 0 END) AS new_today
+               FROM listings
+               GROUP BY source""",
+            (snap,),
+        )
+        counts = {}
+        all_total = all_active = all_new = 0
+        for row in cursor.fetchall():
+            src, total, active, new_today = row[0], row[1] or 0, row[2] or 0, row[3] or 0
+            all_total += total
+            all_active += active
+            all_new += new_today
+            if src and str(src).strip() and active > 0:
+                counts[str(src)] = {
+                    "active_listings": int(active),
+                    "total_listings": int(total),
+                    "new_listings_today": int(new_today),
+                }
+
+        # Prețuri pentru mediană/medie: doar active >= 500 EUR
+        cursor.execute(
+            """SELECT source, price_eur FROM listings
+               WHERE is_active = 1 AND price_eur IS NOT NULL AND price_eur >= 500"""
+        )
+        prices_by_source: dict = {}
+        all_prices = []
+        for src, price in cursor.fetchall():
+            all_prices.append(float(price))
+            if src and str(src) in counts:
+                prices_by_source.setdefault(str(src), []).append(float(price))
+
+        # Scăderi de preț azi: înregistrare mai mică decât cea anterioară
+        cursor.execute(
+            """WITH ordered AS (
+                   SELECT h.car_id, h.price_eur, h.recorded_at,
+                          LAG(h.price_eur) OVER (
+                              PARTITION BY h.car_id ORDER BY h.recorded_at, h.id
+                          ) AS prev_price
+                   FROM price_history h
+               )
+               SELECT l.source, COUNT(DISTINCT o.car_id)
+               FROM ordered o
+               JOIN listings l ON l.car_id = o.car_id
+               WHERE substr(o.recorded_at, 1, 10) = ?
+                 AND o.prev_price IS NOT NULL
+                 AND o.price_eur < o.prev_price
+               GROUP BY l.source""",
+            (snap,),
+        )
+        drop_rows = cursor.fetchall()
+        drops_by_source = {str(r[0]): int(r[1] or 0) for r in drop_rows if r[0]}
+        # 'ALL' include și anunțurile fără sursă (car_id e unic, deci suma
+        # per sursă = numărul distinct total).
+        all_drops = sum(int(r[1] or 0) for r in drop_rows)
+
+        def _agg(prices):
+            if not prices:
+                return None, None
+            return (
+                round(float(statistics.median(prices)), 2),
+                round(sum(prices) / len(prices), 2),
+            )
+
+        rows = []
+        median_all, avg_all = _agg(all_prices)
+        rows.append({
+            "snapshot_date": snap,
+            "source": "ALL",
+            "recorded_at": recorded_at,
+            "mode": mode,
+            "active_listings": int(all_active),
+            "total_listings": int(all_total),
+            "new_listings_today": int(all_new),
+            "median_price_eur": median_all,
+            "avg_price_eur": avg_all,
+            "price_drops_today": int(all_drops),
+        })
+        for src in sorted(counts):
+            median, avg = _agg(prices_by_source.get(src, []))
+            rows.append({
+                "snapshot_date": snap,
+                "source": src,
+                "recorded_at": recorded_at,
+                "mode": mode,
+                "active_listings": counts[src]["active_listings"],
+                "total_listings": counts[src]["total_listings"],
+                "new_listings_today": counts[src]["new_listings_today"],
+                "median_price_eur": median,
+                "avg_price_eur": avg,
+                "price_drops_today": int(drops_by_source.get(src, 0)),
+            })
+
+        conn.executemany(
+            """INSERT INTO market_daily
+                   (snapshot_date, source, recorded_at, mode, active_listings,
+                    total_listings, new_listings_today, median_price_eur,
+                    avg_price_eur, price_drops_today)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(snapshot_date, source) DO UPDATE SET
+                   recorded_at = excluded.recorded_at,
+                   mode = excluded.mode,
+                   active_listings = excluded.active_listings,
+                   total_listings = excluded.total_listings,
+                   new_listings_today = excluded.new_listings_today,
+                   median_price_eur = excluded.median_price_eur,
+                   avg_price_eur = excluded.avg_price_eur,
+                   price_drops_today = excluded.price_drops_today""",
+            [
+                (
+                    r["snapshot_date"], r["source"], r["recorded_at"], r["mode"],
+                    r["active_listings"], r["total_listings"],
+                    r["new_listings_today"], r["median_price_eur"],
+                    r["avg_price_eur"], r["price_drops_today"],
+                )
+                for r in rows
+            ],
+        )
+        conn.commit()
+    return rows
+
+
+def get_market_daily_history(days: int = 90, db_path: str = DB_PATH) -> list:
+    """
+    Istoricul agregatelor zilnice din ultimele `days` zile (inclusiv azi),
+    ordonat cronologic (snapshot_date, apoi source). [] la orice eroare —
+    raportul zilnic nu trebuie să cadă din cauza istoricului lipsă.
+    """
+    try:
+        if days is None or int(days) <= 0:
+            return []
+        init_db(db_path)
+        cutoff = (datetime.date.today() - datetime.timedelta(days=int(days) - 1)).isoformat()
+        with get_connection(db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """SELECT snapshot_date, source, recorded_at, mode,
+                          active_listings, total_listings, new_listings_today,
+                          median_price_eur, avg_price_eur, price_drops_today
+                   FROM market_daily
+                   WHERE snapshot_date >= ?
+                   ORDER BY snapshot_date ASC, source ASC""",
+                (cutoff,),
+            )
+            return [dict(r) for r in cursor.fetchall()]
+    except Exception:
+        return []
