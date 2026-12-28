@@ -110,6 +110,27 @@ observată, nu timpul real de vânzare.
 Fiecare run rulează întâi testele, apoi pipeline-ul, apoi comite înapoi pe
 `master` baza de date, parquet-ul ML, modelele și raportul zilnic.
 
+## Gard de dimensiune (push-ul nu trebuie respins)
+
+GitHub respinge fișierele de 100 MB sau mai mari; un model RandomForest
+necomprimat a ajuns la 101,71 MB după primul recensământ și a blocat
+push-ul, pierzând rezultatele run-ului. De aceea (`artifact_guard.py`):
+
+- modelele (`price_model.joblib`, `price_model_xgboost.joblib`) se salvează
+  comprimat și atomic; peste pragul sigur de 80 MB (`ARTIFACT_MAX_MB`) se
+  reantrenează automat mai mic, pe o scară de complexitate descrescătoare;
+- niciodată nu se scrie un model nou peste limita dură de 90 MB
+  (`ARTIFACT_HARD_LIMIT_MB`) — în cel mai rău caz rămâne modelul anterior;
+- antrenarea e plafonată la 80.000 de rânduri (`ML_MAX_TRAIN_ROWS`,
+  eșantionare cu seed fix), ca mărimea arborilor să rămână mărginită;
+- DB-ul e compactat (checkpoint WAL + `VACUUM`) când trece de 60 MB, iar
+  descrierile anunțurilor inactive de peste 180 de zile se arhivează în
+  `results/archive/descriptions_inactive.parquet` înainte de a fi golite
+  din DB — nimic nu se pierde, totul rămâne recuperabil după `car_id`;
+- la finalul pipeline-ului, toate fișierele din `data/`, `models/` și
+  `results/` sunt verificate și cele peste prag sunt raportate în log cu
+  dimensiunea, înainte ca push-ul să poată eșua.
+
 ## Structură pe scurt
 
 - `run_daily_pipeline.py` — orchestratorul (scraping → DB → ML → raport/alerte)

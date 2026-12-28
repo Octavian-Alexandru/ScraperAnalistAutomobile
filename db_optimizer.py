@@ -74,8 +74,136 @@ def clean_old_backups(backup_dir: str = BACKUP_DIR, max_keep: int = MAX_BACKUPS_
                 pass
 
 
+DB_WARN_MB = float(os.environ.get("DB_WARN_MB") or 80)
+ARCHIVE_DIR = os.path.join("results", "archive")
+# Descrierile anunțurilor inactive de mai mult de atâtea zile se arhivează
+# în Parquet și se golesc din DB: nu mai sunt folosite activ (ML-ul și
+# extragerea VIN lucrează pe anunțuri curente), dar rămân recuperabile.
+DESCRIPTION_ARCHIVE_DAYS = int(os.environ.get("DB_DESCRIPTION_ARCHIVE_DAYS") or 180)
+
+
+def db_size_report(db_path: str = DB_PATH, warn_mb: float = DB_WARN_MB) -> Dict[str, Any]:
+    """Dimensiunea DB-ului și cele mai mari tabele/indecși (via dbstat).
+
+    GitHub respinge fișiere de 100 MB+; data/cars.db era la 89,6 MB pe
+    master și 94,4 MB după recensământul pierdut în run-ul #230, deci
+    trecerea de pragul de avertizare trebuie să fie vizibilă, cu cauza.
+    """
+    if not os.path.exists(db_path):
+        return {"status": "skipped", "message": "Baza de date nu există."}
+    size_mb = os.path.getsize(db_path) / (1024 * 1024)
+    tables = []
+    try:
+        with get_connection(db_path) as conn:
+            rows = conn.execute(
+                "SELECT name, SUM(pgsize) AS bytes FROM dbstat "
+                "GROUP BY name ORDER BY bytes DESC LIMIT 8"
+            ).fetchall()
+            tables = [{"name": r["name"],
+                       "size_mb": round(r["bytes"] / (1024 * 1024), 2)}
+                      for r in rows]
+    except sqlite3.Error:
+        tables = []
+    report = {
+        "db_path": db_path,
+        "size_mb": round(size_mb, 2),
+        "warn_mb": warn_mb,
+        "over_warn_threshold": size_mb > warn_mb,
+        "largest_tables": tables,
+    }
+    if report["over_warn_threshold"]:
+        logger.warning(
+            f"DB peste pragul de {warn_mb:.0f} MB: {size_mb:.1f} MB; "
+            f"cele mai mari: "
+            + ", ".join(f"{t['name']} {t['size_mb']:.1f} MB" for t in tables[:4]))
+    return report
+
+
+def archive_old_descriptions(
+    db_path: str = DB_PATH,
+    archive_dir: str = ARCHIVE_DIR,
+    older_than_days: int = DESCRIPTION_ARCHIVE_DAYS,
+) -> Dict[str, Any]:
+    """Arhivează în Parquet descrierile anunțurilor inactive vechi, apoi
+    le golește din DB. Nimic nu se pierde: arhiva e comisă în results/ și
+    poate fi reîncărcată oricând după car_id."""
+    if not os.path.exists(db_path):
+        return {"status": "skipped", "archived": 0}
+    cutoff = (datetime.datetime.now()
+              - datetime.timedelta(days=older_than_days)).strftime("%Y-%m-%d")
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT car_id, description FROM listings "
+            "WHERE is_active = 0 AND description IS NOT NULL "
+            "AND LENGTH(description) > 0 AND last_seen < ?",
+            (cutoff,),
+        ).fetchall()
+        if not rows:
+            return {"status": "success", "archived": 0, "cutoff": cutoff}
+        import pandas as pd
+
+        os.makedirs(archive_dir, exist_ok=True)
+        archive_path = os.path.join(archive_dir, "descriptions_inactive.parquet")
+        new_df = pd.DataFrame(
+            [{"car_id": r["car_id"], "description": r["description"]} for r in rows])
+        if os.path.exists(archive_path):
+            old_df = pd.read_parquet(archive_path)
+            merged = pd.concat([old_df, new_df]).drop_duplicates(
+                subset=["car_id"], keep="last")
+        else:
+            merged = new_df
+        merged.to_parquet(archive_path, index=False, compression="zstd")
+        conn.executemany(
+            "UPDATE listings SET description = NULL WHERE car_id = ?",
+            [(r["car_id"],) for r in rows],
+        )
+        conn.commit()
+    logger.info(f"Arhivate {len(rows)} descrieri inactive (înainte de {cutoff}) "
+                f"în {archive_path} și golite din DB.")
+    return {"status": "success", "archived": len(rows), "cutoff": cutoff,
+            "archive_path": archive_path}
+
+
+def compact_database(db_path: str = DB_PATH, archive: bool = False) -> Dict[str, Any]:
+    """Checkpoint WAL + VACUUM: recuperează spațiul paginilor eliberate.
+
+    Fără VACUUM, fișierul nu se micșorează niciodată, oricâte rânduri s-ar
+    goli — exact cum a ajuns DB-ul la limita GitHub. Setăm și
+    auto_vacuum=INCREMENTAL ca spațiul eliberat ulterior să poată fi
+    recuperat ieftin între VACUUM-uri complete.
+    """
+    if not os.path.exists(db_path):
+        return {"status": "skipped", "message": "Baza de date nu există."}
+    initial_mb = os.path.getsize(db_path) / (1024 * 1024)
+    archived = archive_old_descriptions(db_path) if archive else {"archived": 0}
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        conn.execute("PRAGMA auto_vacuum = INCREMENTAL;")
+        conn.execute("VACUUM;")
+        conn.execute("ANALYZE;")
+        conn.execute("PRAGMA optimize;")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+    finally:
+        conn.close()
+    # Jurnalul WAL gol nu trebuie comis alături de DB.
+    for suffix in ("-wal", "-shm"):
+        sidecar = db_path + suffix
+        if os.path.exists(sidecar) and os.path.getsize(sidecar) == 0:
+            os.remove(sidecar)
+    final_mb = os.path.getsize(db_path) / (1024 * 1024)
+    logger.info(f"Compactare DB: {initial_mb:.1f} MB -> {final_mb:.1f} MB "
+                f"(descrieri arhivate: {archived.get('archived', 0)}).")
+    return {"status": "success", "initial_size_mb": round(initial_mb, 2),
+            "final_size_mb": round(final_mb, 2),
+            "archived_descriptions": archived.get("archived", 0),
+            "db_path": db_path}
+
+
 def optimize_database(db_path: str = DB_PATH) -> Dict[str, Any]:
-    """Optimizează indecșii, checkpoint-ul WAL și statisticile de execuție ale query-urilor."""
+    """Checkpoint WAL, statistici și, când DB-ul e mare, compactare completă
+    cu arhivarea descrierilor vechi — ca fișierul să rămână sub limita
+    GitHub de 100 MB."""
     if not os.path.exists(db_path):
         return {"status": "skipped", "message": "Baza de date nu există."}
 
@@ -84,20 +212,27 @@ def optimize_database(db_path: str = DB_PATH) -> Dict[str, Any]:
 
     with get_connection(db_path) as conn:
         cursor = conn.cursor()
-        # 1. Trunchiază jurnalul WAL pentru a elibera spațiul
         cursor.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-        # 2. Re-evaluează statisticile pentru planificatorul de query-uri
+        cursor.execute("PRAGMA incremental_vacuum;")
         cursor.execute("ANALYZE;")
-        # 3. Optimizează indecșii bazați pe istoricul de interogări
         cursor.execute("PRAGMA optimize;")
         conn.commit()
 
-    final_size_mb = os.path.getsize(db_path) / (1024 * 1024)
+    # Peste 60 MB compactăm complet la fiecare rulare: VACUUM pe un DB de
+    # această mărime durează secunde, iar alternativa e un push respins.
+    compacted = None
+    if os.path.getsize(db_path) / (1024 * 1024) > 60:
+        compacted = compact_database(db_path, archive=True)
+
+    report = db_size_report(db_path)
+    final_size_mb = report["size_mb"]
     logger.info(f"Optimizare SQLite finalizată: {final_size_mb:.1f} MB.")
     return {
         "status": "success",
         "initial_size_mb": round(initial_size_mb, 2),
-        "final_size_mb": round(final_size_mb, 2),
+        "final_size_mb": final_size_mb,
+        "compacted": compacted,
+        "size_report": report,
         "db_path": db_path
     }
 

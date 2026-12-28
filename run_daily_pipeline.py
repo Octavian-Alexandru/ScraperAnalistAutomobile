@@ -849,6 +849,38 @@ def run_pipeline(
     except Exception as e:
         print(f"[!] Eroare la generarea raportului de piata: {e}")
 
+    # -------------------------------------------------------------
+    # ETAPA 5: GARD DE DIMENSIUNE (push-ul nu trebuie respins vreodată)
+    # Run-ul #230 a pierdut tot recensământul pentru că modelul a trecut
+    # de 100 MB. Modelele sunt deja gardate la salvare; aici compactăm
+    # DB-ul după ultimele scrieri și verificăm toate artefactele comise.
+    # -------------------------------------------------------------
+    try:
+        from db_optimizer import compact_database, db_size_report
+        from artifact_guard import scan_oversized_artifacts
+        report = db_size_report(DB_PATH)
+        if report.get("over_warn_threshold"):
+            print(f"    [!] DB la {report['size_mb']:.1f} MB, peste pragul de "
+                  f"{report['warn_mb']:.0f} MB — compactăm cu arhivare...")
+            compact_database(DB_PATH, archive=True)
+            report = db_size_report(DB_PATH)
+        print(f"    DB final: {report['size_mb']:.1f} MB "
+              f"(cele mai mari: "
+              + ", ".join(f"{t['name']} {t['size_mb']:.1f} MB"
+                          for t in report.get("largest_tables", [])[:3])
+              + ")")
+        scan = scan_oversized_artifacts()
+        if scan["oversized"]:
+            for item in scan["oversized"]:
+                level = "PERICOL push respins" if item["over_hard_limit"] else "avertisment"
+                print(f"    [!] Artefact mare ({level}): {item['path']} "
+                      f"= {item['size_mb']:.1f} MB")
+        else:
+            print(f"    Artefacte verificate: {scan['checked']} fișiere, "
+                  f"niciunul peste {scan['warn_mb']:.0f} MB. Push sigur.")
+    except Exception as e:
+        print(f"[!] Gardul de dimensiune a eșuat: {e}")
+
     record_pipeline_run(
         started_at=pipeline_start_ts,
         finished_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
