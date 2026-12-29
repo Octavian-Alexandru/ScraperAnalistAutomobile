@@ -10,6 +10,14 @@ ajung), an ±1, kilometraj ±20%, același combustibil, cilindree din titlu
 egală când ambele o declară. Diferența raportată e plafonată la 40% din
 prețul mare: peste, aproape sigur sunt mașini diferite sau o eroare de
 preț, nu o oportunitate. Fiecare potrivire poartă un marcaj de încredere.
+
+Faza 8: candidatul se alege după apropierea de identitate (km, an, titlu),
+NU după diferența maximă de preț — alegerea pe diferență maximă împingea
+sistematic perechile la plafonul de -40% (toate cele 5 din raportul
+run-ului #235 erau exact la -40,0%, mașini generice diferite). Cu cât
+economia pretinsă e mai mare, cu atât dovada de identitate cerută e mai
+puternică: peste 25% cerem același an, km ±2%, cilindree declarată egală
+și titluri distinctive suprapuse.
 """
 
 import re
@@ -116,6 +124,62 @@ def _pair_confidence(a, b) -> str:
     return "scăzută"
 
 
+# Tokeni generici care nu identifică o mașină anume în titlu.
+_GENERIC_TITLE_TOKENS = {
+    "tdi", "cdti", "dci", "hdi", "diesel", "benzina", "gasoline", "petrol",
+    "hybrid", "hibrid", "electric", "automat", "manual", "automatik",
+    "second", "hand", "euro", "cp", "ps", "kw", "km", "an", "pret",
+}
+
+
+def _distinctive_title_tokens(title) -> set:
+    return {
+        t for t in _tokens(title)
+        if len(t) >= 3 and not t.isdigit() and t not in _GENERIC_TITLE_TOKENS
+    }
+
+
+def _title_overlap(a, b) -> float:
+    """Suprapunerea Jaccard a tokenilor distinctivi din titluri (0..1)."""
+    ta, tb = _distinctive_title_tokens(a["title"]), _distinctive_title_tokens(b["title"])
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+
+def _identity_distance(a, b) -> float:
+    """Distanță de identitate: mai mică = mai probabil aceeași mașină."""
+    km_max = max(a["mileage_km"], b["mileage_km"])
+    km_diff_pct = abs(a["mileage_km"] - b["mileage_km"]) / km_max * 100
+    return (
+        km_diff_pct
+        + abs(int(a["year"]) - int(b["year"])) * 10
+        - _title_overlap(a, b) * 20
+    )
+
+
+def _evidence_ok(cheap, expensive, savings_pct: float) -> bool:
+    """Dovadă de identitate proporțională cu economia pretinsă.
+
+    O diferență de 40% între „aceeași mașină" e extraordinară și cere
+    dovadă extraordinară; perechile generice din raportul #235 (an ±1,
+    km ±20%, titluri diferite) nu trec poarta de peste 25%.
+    """
+    km_max = max(cheap["mileage_km"], expensive["mileage_km"])
+    km_diff_pct = abs(cheap["mileage_km"] - expensive["mileage_km"]) / km_max * 100
+    if savings_pct > 25:
+        d1, d2 = cheap["displacement"], expensive["displacement"]
+        return (
+            int(cheap["year"]) == int(expensive["year"])
+            and km_diff_pct <= 2
+            and bool(d1 and d2 and abs(d1 - d2) <= 0.05)
+            and _title_overlap(cheap, expensive) >= 0.5
+        )
+    if savings_pct > 15:
+        return km_diff_pct <= 10
+    return True
+
+
 def find_cross_platform_duplicates(
     min_price_diff_eur: float = 300.0,
     db_path: str = DB_PATH,
@@ -181,11 +245,17 @@ def find_cross_platform_duplicates(
                 savings_pct = diff / expensive["price_eur"] * 100 if expensive["price_eur"] else 0
                 if diff < min_price_diff_eur or savings_pct > max_savings_pct:
                     continue
-                if best is None or diff > best[0]:
-                    best = (diff, savings_pct, expensive)
+                if not _evidence_ok(cheap, expensive, savings_pct):
+                    continue
+                # Alegem candidatul cel mai apropiat ca identitate, nu
+                # diferența maximă (aceea selecta perechi generice la
+                # plafonul de -40%, vezi docstring-ul modulului).
+                distance = _identity_distance(cheap, expensive)
+                if best is None or distance < best[3]:
+                    best = (diff, savings_pct, expensive, distance)
             if best is None:
                 continue
-            diff, savings_pct, expensive = best
+            diff, savings_pct, expensive, _distance = best
             used_ids.add(cheap["car_id"])
             used_ids.add(expensive["car_id"])
             matches.append({
