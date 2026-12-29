@@ -555,7 +555,16 @@ def get_price_drops(days: int = 7, min_drop_eur: float = 100, db_path: str = DB_
     """
     Gaseste masinile al caror pret a scazut in ultimele `days` zile.
     Calculeaza pretul vechi, pretul nou, valoarea reducerii si procentul.
+
+    Doar scăderile al căror preț NOU e în banda de colectare
+    (collection_config): istoricul vechi peste bandă (ex. Mazda CX-60
+    32.990 -> 24.990 € în raportul din 29.12.2026) nu mai poluează
+    raportul. O scădere care aduce mașina ÎN bandă (16.000 -> 14.000)
+    rămâne vizibilă — e exact semnalul util.
     """
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     init_db(db_path)
     cutoff = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -581,6 +590,7 @@ def get_price_drops(days: int = 7, min_drop_eur: float = 100, db_path: str = DB_
             WHERE curr.rn = 1
               AND (prev.price_eur - curr.price_eur) >= ?
               AND curr.recorded_at >= ?
+              AND curr.price_eur BETWEEN ? AND ?
         )
         SELECT
             d.car_id,
@@ -605,7 +615,17 @@ def get_price_drops(days: int = 7, min_drop_eur: float = 100, db_path: str = DB_
     """
 
     with get_connection(db_path) as conn:
-        df = pd.read_sql_query(query, conn, params=(min_drop_eur, cutoff))
+        df = pd.read_sql_query(
+            query, conn, params=(min_drop_eur, cutoff, price_min, price_max)
+        )
+    if not df.empty:
+        # Aceeași mașină listată de două ori pe aceeași platformă (titlu +
+        # preț nou identice, prețuri vechi diferite — ex. Golf 6 OLX de
+        # două ori în raportul din 29.12.2026) apare o singură dată, cu
+        # scăderea cea mai mare (rândurile sunt deja sortate descrescător).
+        df = df.drop_duplicates(
+            subset=["source", "title", "new_price"], keep="first"
+        ).reset_index(drop=True)
     return df
 
 
@@ -787,7 +807,16 @@ def get_last_successful_run(db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
 
 
 def get_db_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
-    """Returneaza statistici globale despre baza de date cu fallback la erori."""
+    """Returneaza statistici globale despre baza de date cu fallback la erori.
+
+    Pe lângă totalurile istorice, întoarce și numărătoarele pe banda de
+    colectare (`active_in_band_listings`, `active_seen_7d_in_band`,
+    `cars_with_price_drops_in_band`) — raportul zilnic le folosește ca
+    cifre principale, totalul istoric rămâne doar context.
+    """
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     try:
         init_db(db_path)
         with get_connection(db_path) as conn:
@@ -819,6 +848,28 @@ def get_db_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
             )
             active_seen_7d = cursor.fetchone()[0]
 
+            cursor.execute(
+                """SELECT COUNT(*) FROM listings
+                   WHERE is_active = 1 AND price_eur BETWEEN ? AND ?;""",
+                (price_min, price_max),
+            )
+            active_in_band = cursor.fetchone()[0]
+
+            cursor.execute(
+                """SELECT COUNT(*) FROM listings
+                   WHERE is_active = 1 AND last_seen >= ?
+                     AND price_eur BETWEEN ? AND ?;""",
+                (week_ago, price_min, price_max),
+            )
+            active_seen_7d_in_band = cursor.fetchone()[0]
+
+            cursor.execute(
+                """SELECT COUNT(*) FROM listings
+                   WHERE price_drop_count > 0 AND price_eur BETWEEN ? AND ?;""",
+                (price_min, price_max),
+            )
+            cars_with_drops_in_band = cursor.fetchone()[0]
+
             cursor.execute("SELECT MAX(last_seen) FROM listings;")
             last_refresh = cursor.fetchone()[0]
 
@@ -831,6 +882,9 @@ def get_db_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
             "sources": sources_breakdown,
             "active_sources": active_sources,
             "active_seen_7d": active_seen_7d,
+            "active_in_band_listings": active_in_band,
+            "active_seen_7d_in_band": active_seen_7d_in_band,
+            "cars_with_price_drops_in_band": cars_with_drops_in_band,
             "last_refresh": last_refresh
         }
     except Exception as e:
@@ -890,7 +944,11 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
     """
     Extrage anunturile active nou inserate astazi (sau dupa since_timestamp) din SQLite.
     Permite identificarea oportunitatilor proaspete de arbitraj.
+    Doar anunțurile din banda de colectare (collection_config).
     """
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     init_db(db_path)
     today_prefix = datetime.datetime.now().strftime("%Y-%m-%d")
     with get_connection(db_path) as conn:
@@ -905,10 +963,10 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
                 WHERE is_active = 1
                   AND first_seen >= ?
                   AND price_eur IS NOT NULL
-                  AND price_eur >= 500
+                  AND price_eur BETWEEN ? AND ?
                 ORDER BY first_seen DESC
             """
-            df = pd.read_sql_query(query, conn, params=(since_timestamp,))
+            df = pd.read_sql_query(query, conn, params=(since_timestamp, price_min, price_max))
         else:
             query = """
                 SELECT
@@ -920,10 +978,10 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
                 WHERE is_active = 1
                   AND first_seen LIKE ?
                   AND price_eur IS NOT NULL
-                  AND price_eur >= 500
+                  AND price_eur BETWEEN ? AND ?
                 ORDER BY first_seen DESC
             """
-            df = pd.read_sql_query(query, conn, params=(f"{today_prefix}%",))
+            df = pd.read_sql_query(query, conn, params=(f"{today_prefix}%", price_min, price_max))
     return df
 
 def _snapshot_date_str(snapshot_date=None) -> str:
@@ -943,11 +1001,15 @@ def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None
     o linie per sursă cu anunțuri active, plus linia totală 'ALL'.
     Rerularea în aceeași zi suprascrie liniile zilei (PK snapshot_date+source).
 
-    Definiții:
-    - active/total: anunțuri active / toate anunțurile sursei în DB;
-    - new_listings_today: first_seen în ziua snapshot-ului (activ sau nu);
-    - median/avg: doar anunțuri active cu price_eur >= 500 (sub prag sunt
-      prețuri-jucărie/erori); mediana e calculată în Python, None fără prețuri;
+    Definiții (faza 7: toate doar pe banda de colectare din
+    collection_config — istoricul vechi peste bandă nu mai intră în
+    evoluția pieței; zilele înregistrate înainte de faza 7 includ și
+    anunțuri peste bandă, deci prima comparație poate arăta un salt de
+    definiție, nu de piață):
+    - active/total: anunțuri active / toate anunțurile sursei în bandă;
+    - new_listings_today: first_seen în ziua snapshot-ului, în bandă;
+    - median/avg: doar anunțuri active în bandă; mediana e calculată în
+      Python, None fără prețuri;
     - price_drops_today: anunțuri distincte cu cel puțin o înregistrare în
       price_history în ziua snapshot-ului al cărei preț e mai mic decât
       înregistrarea anterioară a aceluiași anunț (prima înregistrare nu
@@ -958,6 +1020,9 @@ def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None
     """
     import statistics
 
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     init_db(db_path)
     snap = _snapshot_date_str(snapshot_date)
     recorded_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -972,8 +1037,9 @@ def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None
                       SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
                       SUM(CASE WHEN substr(first_seen, 1, 10) = ? THEN 1 ELSE 0 END) AS new_today
                FROM listings
+               WHERE price_eur BETWEEN ? AND ?
                GROUP BY source""",
-            (snap,),
+            (snap, price_min, price_max),
         )
         counts = {}
         all_total = all_active = all_new = 0
@@ -989,10 +1055,11 @@ def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None
                     "new_listings_today": int(new_today),
                 }
 
-        # Prețuri pentru mediană/medie: doar active >= 500 EUR
+        # Prețuri pentru mediană/medie: doar active în banda de colectare
         cursor.execute(
             """SELECT source, price_eur FROM listings
-               WHERE is_active = 1 AND price_eur IS NOT NULL AND price_eur >= 500"""
+               WHERE is_active = 1 AND price_eur BETWEEN ? AND ?""",
+            (price_min, price_max),
         )
         prices_by_source: dict = {}
         all_prices = []
@@ -1016,8 +1083,9 @@ def record_market_snapshot(db_path: str = DB_PATH, snapshot_date=None, mode=None
                WHERE substr(o.recorded_at, 1, 10) = ?
                  AND o.prev_price IS NOT NULL
                  AND o.price_eur < o.prev_price
+                 AND o.price_eur BETWEEN ? AND ?
                GROUP BY l.source""",
-            (snap,),
+            (snap, price_min, price_max),
         )
         drop_rows = cursor.fetchall()
         drops_by_source = {str(r[0]): int(r[1] or 0) for r in drop_rows if r[0]}

@@ -59,13 +59,13 @@ def _price_history(db, car_id, price, recorded_at):
 
 
 def _seed_market(db):
-    # autovit active >= 500: 1000, 3000, 8000 (mediana 3000, media 4000)
+    # autovit active în bandă: 1000, 3000, 8000 (mediana 3000, media 4000)
     _insert(db, "autovit_1", "autovit", 1000)
     _insert(db, "autovit_2", "autovit", 3000)
     _insert(db, "autovit_3", "autovit", 8000, first_seen="2026-12-01 10:00:00")
-    # sub pragul de 500: activ, dar exclus din mediană/medie
+    # sub bandă (faza 7): activ, dar exclus din toate agregatele
     _insert(db, "autovit_4", "autovit", 100)
-    # inactiv: exclus din active/mediană, inclus în total și în noi (first_seen azi)
+    # inactiv peste bandă: exclus din toate agregatele (faza 7)
     _insert(db, "autovit_5", "autovit", 99999, is_active=0)
     # olx active: 2000, 6000 (mediana/media 4000)
     _insert(db, "olx_1", "olx", 2000)
@@ -98,19 +98,20 @@ class TestRecordMarketSnapshot:
         all_row = by_source["ALL"]
         assert all_row["snapshot_date"] == SNAP_DAY
         assert all_row["mode"] == "day_fast"
-        assert all_row["active_listings"] == 6
-        assert all_row["total_listings"] == 8
-        # noi azi: autovit_1, _2, _4, _5 (inactivul contează) + olx_1
-        assert all_row["new_listings_today"] == 5
+        # Faza 7: agregatele sunt doar pe banda 1.000–15.000 €.
+        assert all_row["active_listings"] == 5
+        assert all_row["total_listings"] == 6
+        # noi azi în bandă: autovit_1, _2 + olx_1 (_4 sub bandă, _5 peste)
+        assert all_row["new_listings_today"] == 3
         # mediana ALL pe [1000, 2000, 3000, 6000, 8000]
         assert all_row["median_price_eur"] == 3000
         assert all_row["avg_price_eur"] == 4000
         assert all_row["price_drops_today"] == 2
 
         autovit = by_source["autovit"]
-        assert autovit["active_listings"] == 4
-        assert autovit["total_listings"] == 5
-        assert autovit["new_listings_today"] == 4
+        assert autovit["active_listings"] == 3
+        assert autovit["total_listings"] == 3
+        assert autovit["new_listings_today"] == 2
         assert autovit["median_price_eur"] == 3000
         assert autovit["avg_price_eur"] == 4000
         assert autovit["price_drops_today"] == 1

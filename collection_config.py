@@ -72,6 +72,16 @@ SNAPSHOT_DIR: str = (
 )
 
 
+def band_bounds() -> Tuple[float, float]:
+    """Banda configurată (lo, hi), citită la apel — sursa unică de adevăr.
+
+    Raportul zilnic, interogările de scăderi/cross-platform/lichiditate/
+    import și agregatele de evoluție filtrează toate prin aceste limite,
+    nu prin constante duplicate (1000/15000/500/80000) împrăștiate în cod.
+    """
+    return float(PRICE_MIN_EUR), float(PRICE_MAX_EUR)
+
+
 def in_price_band(
     price_eur: Optional[float],
     lo: Optional[float] = None,

@@ -333,20 +333,26 @@ def find_top_import_arbitrage_deals(
         return pd.DataFrame()
 
     try:
+        from collection_config import band_bounds
+
+        price_min, price_max = band_bounds()
         with get_connection(db_path) as conn:
-            # Extragem anunțurile externe active (DE, AT, NL, BE etc.)
+            # Extragem anunțurile externe active (DE, AT, NL, BE etc.),
+            # doar din banda de colectare: candidatul de import e mașina
+            # cumpărată în bandă. Prețul RO estimat poate depăși banda —
+            # e rezultatul arbitrajului, nu un anunț din raport.
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT car_id, source, url, title, price_eur, mileage_km, year,
                        fuel_type, seller, seller_type, location, country
                 FROM listings
                 WHERE is_active = 1
-                  AND price_eur BETWEEN 2000 AND 80000
+                  AND price_eur BETWEEN ? AND ?
                   AND year >= 2012
                   AND (country != 'RO' OR source IN ('mobile_de', 'autoscout24', 'willhaben'))
                 ORDER BY first_seen DESC
                 LIMIT 400
-            """)
+            """, (price_min, price_max))
             rows = cursor.fetchall()
 
             if not rows:

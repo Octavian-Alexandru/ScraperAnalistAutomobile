@@ -152,7 +152,7 @@ class TestLiquidity:
                     first_seen="2026-12-26 10:00:00", last_seen="2026-12-27 10:00:00")
         # Segment cu doar 5 inactive: date insuficiente.
         for i in range(5):
-            _insert(db, f"gle_{i}", "Mercedes-Benz GLE 350d", 60000, year=2023,
+            _insert(db, f"gle_{i}", "Mercedes-Benz GLE 350d", 14000, year=2023,
                     is_active=0, first_seen="2026-12-20 10:00:00",
                     last_seen="2026-12-21 10:00:00")
 

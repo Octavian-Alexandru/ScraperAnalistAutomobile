@@ -63,19 +63,29 @@ def compute_and_update_liquidity(db_path: str = DB_PATH) -> int:
     """
     init_liquidity_table(db_path)
 
-    # 1. Extragem listările cu date temporale valide
+    # 1. Extragem listările cu date temporale valide, doar din banda de
+    # colectare (collection_config): segmentele istorice peste bandă
+    # (BMW X5 2014-2017 în raportul din 29.12.2026) nu mai intră în top.
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     query = """
         SELECT
             car_id, title, price_eur, year, first_seen, last_seen, is_active
         FROM listings
-        WHERE price_eur IS NOT NULL AND year IS NOT NULL AND first_seen IS NOT NULL
+        WHERE price_eur BETWEEN ? AND ? AND year IS NOT NULL AND first_seen IS NOT NULL
     """
 
     with get_connection(db_path) as conn:
-        df = pd.read_sql_query(query, conn)
+        df = pd.read_sql_query(query, conn, params=(price_min, price_max))
 
     if df.empty:
-        print("[!] Nu există listări pentru calculul lichidității.")
+        # Fără listări în bandă, segmentele vechi nu au voie să rămână
+        # în top (recalculul e complet, nu incremental).
+        with get_connection(db_path) as conn:
+            conn.execute("DELETE FROM model_liquidity;")
+            conn.commit()
+        print("[!] Nu există listări în bandă pentru calculul lichidității.")
         return 0
 
     # Parsăm Brand și Model folosind regex rapid
@@ -167,6 +177,10 @@ def compute_and_update_liquidity(db_path: str = DB_PATH) -> int:
 
     with get_connection(db_path) as conn:
         cursor = conn.cursor()
+        # Recalcul complet: segmentele care nu mai au date în bandă trebuie
+        # să dispară, nu să rămână din calculele vechi (INSERT OR REPLACE
+        # singur le păstra la nesfârșit în topul de lichiditate).
+        cursor.execute("DELETE FROM model_liquidity;")
         cursor.executemany("""
             INSERT OR REPLACE INTO model_liquidity (
                 brand, model, year_range, avg_days_to_sell, median_days_to_sell,
@@ -248,7 +262,15 @@ def get_model_liquidity(
 
 
 def get_top_liquid_models(limit: int = 15, db_path: str = DB_PATH) -> pd.DataFrame:
-    """Returnează cele mai lichide modele din baza de date (rotație maximă a capitalului)."""
+    """Returnează cele mai lichide modele din baza de date (rotație maximă a capitalului).
+
+    Doar segmente cu prețul mediu în banda de colectare — gard suplimentar
+    pentru cazul în care raportul rulează înainte de recalcularea
+    lichidității pe datele filtrate.
+    """
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     init_liquidity_table(db_path)
     with get_connection(db_path) as conn:
         df = pd.read_sql_query("""
@@ -258,9 +280,10 @@ def get_top_liquid_models(limit: int = 15, db_path: str = DB_PATH) -> pd.DataFra
             FROM model_liquidity
             WHERE sold_or_inactive_count >= ?
               AND liquidity_score IS NOT NULL
+              AND avg_price_eur BETWEEN ? AND ?
             ORDER BY liquidity_score DESC
             LIMIT ?
-        """, conn, params=(MIN_SOLD_OBSERVATIONS, limit))
+        """, conn, params=(MIN_SOLD_OBSERVATIONS, price_min, price_max, limit))
     return df
 
 

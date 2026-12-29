@@ -214,6 +214,9 @@ def send_arbitrage_alerts(
     if 'car_age' in features:
         new_cars = apply_advanced_features(new_cars)
 
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     mask_valid = (
         new_cars['Brand'].notna() &
         new_cars['Model'].notna() &
@@ -224,8 +227,8 @@ def send_arbitrage_alerts(
         (new_cars['mileage_km'] >= 100) &
         (new_cars['mileage_km'] <= 500000) &
         new_cars['price_eur'].notna() &
-        (new_cars['price_eur'] >= 1000) &
-        (new_cars['price_eur'] <= 150000)
+        (new_cars['price_eur'] >= price_min) &
+        (new_cars['price_eur'] <= price_max)
     )
     candidates = new_cars[mask_valid].copy()
 
