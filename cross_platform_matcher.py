@@ -42,6 +42,23 @@ _FUEL_ALIASES = {
     "hybrid": "hybrid", "hibrid": "hybrid", "gpl": "gpl", "lpg": "gpl",
 }
 MAX_CREDIBLE_SAVINGS_PCT = 40.0
+# Tokeni care schimbă identitatea mașinii: caroserie + propulsie/performance.
+# Raportul din 29.12.2026 încă potrivea „Audi A5 Limousine" cu „Audi A5
+# Cabrio" și „Porsche Cayenne" cu „Cayenne Turbo E-Hybrid" — același model
+# pe hârtie, mașini diferite în realitate. Dacă mulțimile diferă (inclusiv
+# când o parte declară tokenul și cealaltă nu), perechea e respinsă:
+# preferăm un fals negativ decât o „oportunitate" inventată.
+_DISTINGUISHING_TOKENS = {
+    "cabrio", "cabriolet", "coupe", "limousine", "sedan", "berlina",
+    "hatchback", "estate", "combi", "kombi", "touring", "avant",
+    "variant", "roadster", "spider", "pickup", "hybrid", "hibrid",
+    "turbo", "amg",
+}
+
+
+def distinguishing_tokens(title) -> set:
+    """Tokenii de caroserie/propulsie declarați în titlu."""
+    return {t for t in _tokens(title) if t in _DISTINGUISHING_TOKENS}
 
 
 def _tokens(title) -> list:
@@ -104,26 +121,35 @@ def find_cross_platform_duplicates(
     db_path: str = DB_PATH,
     max_savings_pct: float = MAX_CREDIBLE_SAVINGS_PCT,
 ) -> pd.DataFrame:
-    """Mașini identice pe platforme diferite, cu diferență credibilă de preț."""
+    """Mașini identice pe platforme diferite, cu diferență credibilă de preț.
+
+    Ambele prețuri trebuie să fie în banda de colectare (collection_config):
+    perechile istorice peste bandă (Porsche Cayenne 117.532 vs 165.990 €
+    în raportul din 29.12.2026) nu mai apar.
+    """
+    from collection_config import band_bounds
+
+    price_min, price_max = band_bounds()
     query = """
         SELECT
             car_id, source, url, title, price_eur, year, mileage_km,
             location, fuel_type, seller, first_seen, last_seen
         FROM listings
         WHERE is_active = 1
-          AND price_eur >= 1000
+          AND price_eur BETWEEN ? AND ?
           AND year >= 2010
           AND mileage_km IS NOT NULL
           AND mileage_km > 1000
     """
     with get_connection(db_path) as conn:
-        df = pd.read_sql_query(query, conn)
+        df = pd.read_sql_query(query, conn, params=(price_min, price_max))
     if df.empty or len(df) < 2:
         return pd.DataFrame()
 
     df["brand"], df["model_key"] = zip(*df["title"].apply(brand_model_key))
     df["fuel_key"] = df["fuel_type"].apply(_fuel_key)
     df["displacement"] = df["title"].apply(_displacement)
+    df["distinguishing"] = df["title"].apply(distinguishing_tokens)
     df = df[df["brand"].notna() & df["model_key"].notna() & (df["fuel_key"] != "")]
 
     matches = []
@@ -148,6 +174,8 @@ def find_cross_platform_duplicates(
                     continue
                 d1, d2 = cheap["displacement"], expensive["displacement"]
                 if d1 and d2 and abs(d1 - d2) > 0.05:
+                    continue
+                if cheap["distinguishing"] != expensive["distinguishing"]:
                     continue
                 diff = expensive["price_eur"] - cheap["price_eur"]
                 savings_pct = diff / expensive["price_eur"] * 100 if expensive["price_eur"] else 0

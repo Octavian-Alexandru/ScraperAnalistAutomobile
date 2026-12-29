@@ -104,6 +104,12 @@ CANONICAL_MODELS = {
         (r'\b(q2)\b', 'Q2'), (r'\b(q3)\b', 'Q3'), (r'\b(q5)\b', 'Q5'),
         (r'\b(q7)\b', 'Q7'), (r'\b(q8)\b', 'Q8'), (r'\b(e-tron)\b', 'e-tron')
     ],
+    "Volvo": [
+        (r'\b(xc\s*40|xc40)\b', 'XC40'), (r'\b(xc\s*60|xc60)\b', 'XC60'),
+        (r'\b(xc\s*90|xc90)\b', 'XC90'), (r'\b(v\s*40|v40)\b', 'V40'),
+        (r'\b(v\s*60|v60)\b', 'V60'), (r'\b(v\s*90|v90)\b', 'V90'),
+        (r'\b(s\s*60|s60)\b', 'S60'), (r'\b(s\s*90|s90)\b', 'S90')
+    ],
     "Volkswagen": [
         (r'\b(golf)\b', 'Golf'), (r'\b(passat)\b', 'Passat'), (r'\b(tiguan)\b', 'Tiguan'),
         (r'\b(touareg)\b', 'Touareg'), (r'\b(polo)\b', 'Polo'), (r'\b(arteon)\b', 'Arteon'),

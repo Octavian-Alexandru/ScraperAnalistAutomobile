@@ -75,6 +75,20 @@ def safe_url(url) -> str:
     return text
 
 
+def band_label() -> str:
+    """Eticheta benzii de colectare, derivată din config (nu hardcodată)."""
+    from collection_config import band_bounds
+
+    lo, hi = band_bounds()
+    return f"{lo:,.0f}–{hi:,.0f} €".replace(",", ".")
+
+
+def truncate(text, limit: int) -> str:
+    """Trunchiere vizibilă: „Mercedes-Benz Klasa B 200 (CDI" -> cu „…"."""
+    text = str(text)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def md_link(title, url) -> str:
     url = safe_url(url)
     title = str(title).replace("|", "/")
@@ -119,7 +133,7 @@ def format_scraper_health_section(health_records) -> list:
     for r in health_records:
         status = _HEALTH_STATUS_LABELS.get(r.get("status"), str(r.get("status")))
         dur = f"{r['duration_sec']:.0f}s" if r.get("duration_sec") is not None else "—"
-        err = str(r["error"])[:60].replace("|", "/") if r.get("error") else "—"
+        err = truncate(r["error"], 60).replace("|", "/") if r.get("error") else "—"
         lines.append(
             f"| {r.get('platform')} | {status} | {r.get('listings_processed') or 0:,} "
             f"| {r.get('listings_new') or 0:,} | {dur} | {err} |"
@@ -160,7 +174,7 @@ def format_market_evolution_section(history) -> list:
     zi disponibilă, dacă istoricul e mai scurt. Sub 2 zile de date spune
     onest că nu există încă o evoluție de arătat.
     """
-    lines = ["\n---\n", "## 8. 📈 Evoluția Pieței"]
+    lines = ["\n---\n", f"## 8. 📈 Evoluția Pieței (bandă {band_label()})"]
 
     all_rows = []
     for r in history or []:
@@ -241,6 +255,12 @@ def format_market_evolution_section(history) -> list:
             f"{_fmt_int(latest.get('new_listings_today'))} anunțuri noi, "
             f"{_fmt_int(latest.get('price_drops_today'))} cu scăderi de preț."
         )
+    lines.append(
+        "\n*Agregatele noi sunt calculate doar pe banda de colectare; "
+        "zilele înregistrate înainte de faza 7 includ și anunțuri peste "
+        "bandă, deci prima comparație poate arăta un salt de definiție, "
+        "nu de piață.*"
+    )
     return lines
 
 
@@ -252,7 +272,7 @@ def format_census_coverage_section(records) -> list:
     """
     lines = [
         "\n---\n",
-        "## 9. 🗂️ Acoperire Recensământ (filtru 1.000–15.000 €)",
+        f"## 9. 🗂️ Acoperire Recensământ (filtru {band_label()})",
     ]
     if not records:
         lines.append("*Niciun recensământ înregistrat încă.*")
@@ -325,11 +345,16 @@ def generate_daily_market_report(
                 df_eval['fuel_type'] = df_eval.apply(infer_fuel_type, axis=1)
                 df_eval['engine_size'] = df_eval.apply(infer_engine_size, axis=1).fillna(2.0)
 
+                from collection_config import band_bounds
+
+                price_min, price_max = band_bounds()
                 valid_mask = (
                     df_eval['Brand'].notna() & df_eval['Model'].notna() &
                     df_eval['year'].notna() & (df_eval['year'] >= 2010) &
                     df_eval['mileage_km'].notna() & (df_eval['mileage_km'] >= 100) &
-                    df_eval['price_eur'].notna() & (df_eval['price_eur'] >= 1000)
+                    df_eval['price_eur'].notna() &
+                    (df_eval['price_eur'] >= price_min) &
+                    (df_eval['price_eur'] <= price_max)
                 )
                 candidates = df_eval[valid_mask].copy()
                 if not candidates.empty:
@@ -346,7 +371,7 @@ def generate_daily_market_report(
                             seller_type=r.get('seller_type')
                         )
                         arbitrage_deals.append({
-                            "title": str(r['title'])[:45],
+                            "title": truncate(r['title'], 45),
                             "price": r['price_eur'],
                             "pred_price": r['pred_price'],
                             "deal_score": ds['deal_score'],
@@ -358,15 +383,21 @@ def generate_daily_market_report(
             except Exception as e:
                 print(f"[!] Eroare la evaluarea arbitrajului pentru raport: {e}")
 
-    arbitrage_deals = sorted(arbitrage_deals, key=lambda x: x['deal_score'], reverse=True)[:5]
+    arbitrage_deals = sorted(
+        [d for d in arbitrage_deals if d['net_profit'] > 0],
+        key=lambda x: x['deal_score'], reverse=True,
+    )[:5]
 
     # CONSTRUIRE RAPORT MARKDOWN
     md_lines = [
         "# 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)",
         f"> **Data Generării:** {today_display}  ",
         f"> **Univers Analizat:** {stats['total_listings']:,} anunțuri istoric "
-        f"({stats['active_listings']:,} active, dintre care "
-        f"{stats.get('active_seen_7d', 0):,} văzute în ultimele 7 zile)  ",
+        f"({stats.get('active_in_band_listings', stats['active_listings']):,} active "
+        f"în banda {band_label()}, dintre care "
+        f"{stats.get('active_seen_7d_in_band', 0):,} văzute în ultimele 7 zile; "
+        f"{stats['active_listings']:,} active în total, inclusiv istoricul "
+        f"peste bandă)  ",
         f"> **Platforme cu anunțuri în DB:** {', '.join(stats['sources'].keys())}",
     ]
     gap_days = previous_report_gap_days(output_dir)
@@ -378,10 +409,13 @@ def generate_daily_market_report(
     md_lines += [
         "\n---\n",
         "## 1. 📈 Tablou de Bord Global (Sinteză)",
-        f"- **Anunțuri Active în Piață:** `{stats['active_listings']:,}`",
+        f"- **Anunțuri Active în Bandă ({band_label()}):** "
+        f"`{stats.get('active_in_band_listings', stats['active_listings']):,}` "
+        f"(total active incl. peste bandă: {stats['active_listings']:,})",
         f"- **Total Înregistrări Istorice de Preț:** `{stats['total_price_records']:,}`",
-        f"- **Mașini cu Ieftiniri Înregistrate:** `{stats['cars_with_price_drops']:,}`",
-        f"- **Ieftiniri Majore (Ultimele 3 zile >= 200€):** `{len(drops_df):,}`",
+        f"- **Mașini cu Ieftiniri Înregistrate (în bandă):** "
+        f"`{stats.get('cars_with_price_drops_in_band', stats['cars_with_price_drops']):,}`",
+        f"- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `{len(drops_df):,}`",
         "\n---\n",
         "## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)"
     ]
@@ -395,10 +429,14 @@ def generate_daily_market_report(
                 f"| {link} | {d['price']:,.0f} € | {d['pred_price']:,.0f} € | **{d['deal_score']}/100** | +{d['net_profit']:,.0f} € | {d['roi_pct']}% |"
             )
     else:
-        md_lines.append("*Nu s-au înregistrat oportunități noi de arbitraj peste pragul critic în acest interval.*")
+        md_lines.append(
+            "*Nicio oportunitate de arbitraj cu profit net estimat pozitiv "
+            "printre anunțurile noi din bandă evaluate azi (sau modelul ML "
+            "nu e disponibil).*"
+        )
 
     md_lines.append("\n---\n")
-    md_lines.append("## 3. 🔻 Top Scăderi Majore de Preț (Recente)")
+    md_lines.append(f"## 3. 🔻 Top Scăderi Majore de Preț (Recente, preț nou în banda {band_label()})")
     if not drops_df.empty:
         from collection_config import PRICE_MIN_EUR
         suspect_mask = drops_df.apply(
@@ -408,7 +446,7 @@ def generate_daily_market_report(
         suspect_drops = drops_df[suspect_mask]
 
         def _drop_row(r):
-            link = md_link(str(r['title'])[:38], r.get('url'))
+            link = md_link(truncate(r['title'], 38), r.get('url'))
             return (
                 f"| {link} | {str(r['source']).upper()} | {r['old_price']:,.0f} € | {r['new_price']:,.0f} € | **-{r['drop_eur']:,.0f} €** | -{r['drop_pct']}% |"
             )
@@ -422,8 +460,8 @@ def generate_daily_market_report(
             md_lines.append("*Nicio scădere credibilă peste 200 € în acest interval.*")
         if not suspect_drops.empty:
             md_lines.append(
-                "\n⚠️ **De verificat manual** (scădere >50% sau preț nou sub banda "
-                "de colectare — probabil eroare de extracție, nu chilipir):"
+                "\n⚠️ **De verificat manual** (scădere >50% dintr-o dată — "
+                "probabil eroare de extracție, nu chilipir):"
             )
             md_lines.append("| Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |")
             md_lines.append("|---|---|---|---|---|---|")
@@ -433,7 +471,7 @@ def generate_daily_market_report(
         md_lines.append("*Nu s-au înregistrat scăderi recente peste 200 €.*")
 
     md_lines.append("\n---\n")
-    md_lines.append("## 4. 🚀 Top Modele cu Cea Mai Mare Lichiditate (Viteză Vânzare)")
+    md_lines.append(f"## 4. 🚀 Top Modele cu Cea Mai Mare Lichiditate (Viteză Vânzare, bandă {band_label()})")
     if not top_liquid.empty:
         md_lines.append("| Marcă | Model | Segment An | Zile Mediane Vânzare | Observații (vândute) | Cerere / Status | Scor Lichiditate |")
         md_lines.append("|---|---|---|---|---|---|---|")
@@ -450,11 +488,11 @@ def generate_daily_market_report(
 
     if not cross_matches.empty:
         md_lines.append("\n---\n")
-        md_lines.append("## 5. 🎯 Oportunități Cross-Platform (Aceeași Mașină la Prețuri Diferite)")
+        md_lines.append(f"## 5. 🎯 Oportunități Cross-Platform (Aceeași Mașină la Prețuri Diferite, bandă {band_label()})")
         md_lines.append("| Mașină | Sursă Ieftină | Preț Minim | Sursă Scumpă | Preț Maxim | Diferență | Încredere |")
         md_lines.append("|---|---|---|---|---|---|---|")
         for _, r in cross_matches.head(5).iterrows():
-            t = str(r['title'])[:35].replace("|", "/")
+            t = truncate(r['title'], 35).replace("|", "/")
             cheap_link = md_link(r['cheapest_source'], r.get('cheapest_url'))
             exp_link = md_link(r['expensive_source'], r.get('expensive_url'))
             confidence = r.get('confidence') or "—"
@@ -470,11 +508,15 @@ def generate_daily_market_report(
             countries = ", ".join(sorted(df_import['origin_country'].astype(str).unique()))
             md_lines.append("\n---\n")
             md_lines.append(f"## 6. 🚢 Top Oportunități de Import ({countries}) -> România")
+            md_lines.append(
+                f"*Preț extern în banda {band_label()}; prețul RO estimat "
+                "poate depăși banda — e rezultatul arbitrajului.*"
+            )
             header = "| Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |"
             sep = "|---|---|---|---|---|---|---|---|---|"
 
             def _import_row(r):
-                t = str(r['title'])[:30]
+                t = truncate(r['title'], 30)
                 url_str = md_link("Vezi Oferta", r.get('url')) if safe_url(r.get('url')) else "N/A"
                 basis = import_price_basis_label(r)
                 return (
@@ -549,7 +591,7 @@ def generate_daily_market_report(
 
     summary_text = (
         f"📊 **RAPORT ZILNIC BURSA AUTO ({today_str})**\n"
-        f"🚗 **Anunțuri Active:** {stats['active_listings']:,} | 🔻 **Ieftiniri Recente:** {len(drops_df)}\n"
+        f"🚗 **Anunțuri Active în Bandă:** {stats.get('active_in_band_listings', stats['active_listings']):,} | 🔻 **Ieftiniri Recente:** {len(drops_df)}\n"
         f"💎 **Top Chilipiruri:** {len(arbitrage_deals)} oportunități cu Deal Score ridicat\n"
         f"🎯 **Discrepanțe Cross-Platform:** {len(cross_matches)} mașini cu diferențe de preț"
     )
