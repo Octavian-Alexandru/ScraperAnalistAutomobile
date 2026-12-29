@@ -103,6 +103,26 @@ def partition_scraper_registry(flag_values, run_all=True):
     return enabled, disabled_records
 
 
+def attribute_new_listings(health_records, new_by_source):
+    """Atribuie „Noi" per platformă fără să dubleze totalul unei surse.
+
+    Trecerile surori (AutoScout24 DE/AT) împart același ``source`` în DB,
+    deci totalul per sursă apărea identic pe ambele rânduri (4.243 + 4.243
+    în raportul run-ului #235). Regulă: înregistrările cu atribuire proprie
+    (``listings_new_attributed``, din recensământ) își păstrează cifra;
+    totalul per sursă se atribuie doar când sursa are un singur rând.
+    """
+    from collections import Counter
+
+    counts = Counter(r.get("source") for r in health_records)
+    for rec in health_records:
+        if rec.get("listings_new_attributed") or rec.get("status") == "disabled":
+            continue
+        if counts[rec.get("source")] == 1:
+            rec["listings_new"] = new_by_source.get(rec.get("source"), 0)
+    return health_records
+
+
 def send_price_drop_alerts(drops_df: pd.DataFrame, min_drop_alert_eur: float = 500.0):
     """
     Trimite alerte automate pentru scaderi majore de pret folosind dispecerul
@@ -571,10 +591,17 @@ def run_pipeline(
                         rec["platform"] = name_by_source.get(rec["source"], rec["platform"])
                     health_records.append({
                         "platform": rec["platform"], "source": rec["source"],
-                        "status": "failed" if rec.get("error") else (
-                            "ok" if rec["listings_in_band"] > 0 else "zero_results"),
+                        # Progres parțial + blocare (BestAuto: 24 anunțuri,
+                        # apoi 403) nu e eșec total: status onest „partial".
+                        "status": (
+                            "partial" if rec.get("error") and rec["listings_in_band"] > 0
+                            else "failed" if rec.get("error")
+                            else "ok" if rec["listings_in_band"] > 0
+                            else "zero_results"),
                         "listings_processed": rec["listings_in_band"],
-                        "listings_new": 0, "duration_sec": None,
+                        "listings_new": rec.get("listings_new", 0),
+                        "listings_new_attributed": True,
+                        "duration_sec": None,
                         "error": rec.get("error"),
                     })
                     stare = "complet" if rec["exhausted"] else f"continuă de la pagina {rec['next_page']}"
@@ -583,8 +610,7 @@ def run_pipeline(
                           + (f", eroare: {rec['error']}" if rec.get("error") else ""))
                 try:
                     new_by_source = count_new_listings_by_source(pipeline_start_ts, DB_PATH)
-                    for rec in health_records:
-                        rec["listings_new"] = new_by_source.get(rec.get("source"), 0)
+                    attribute_new_listings(health_records, new_by_source)
                     record_scraper_health(health_records, pipeline_start_ts, DB_PATH)
                 except Exception as e:
                     print(f"[!] Nu am putut persista sănătatea scraperelor: {e}")
@@ -632,8 +658,7 @@ def run_pipeline(
             # Anunțuri noi per sursă + persistarea sănătății pentru raport.
             try:
                 new_by_source = count_new_listings_by_source(pipeline_start_ts, DB_PATH)
-                for rec in health_records:
-                    rec["listings_new"] = new_by_source.get(rec.get("source"), 0)
+                attribute_new_listings(health_records, new_by_source)
                 record_scraper_health(health_records, pipeline_start_ts, DB_PATH)
             except Exception as e:
                 print(f"[!] Nu am putut persista sănătatea scraperelor: {e}")

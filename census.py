@@ -93,6 +93,9 @@ class PlatformSpec:
     max_pages_cap: Optional[int] = None
     # Selector așteptat la fetch-ul Playwright (ca în scraperul zilnic).
     wait_selector: str = ""
+    # O singură reîncercare după o pauză lungă la 403/429 (rate-limit de
+    # ritm, nu evaziune): dacă tot e blocat, platforma se oprește curat.
+    block_retry_delay: Optional[float] = None
 
 
 # ---------------------------------------------------------------------------
@@ -455,11 +458,12 @@ PLATFORMS: Dict[str, PlatformSpec] = {
             url_builder=_url_bestauto,
             extract=_extract_bestauto,
             server_price_filter=True,
-            note="minprice/maxprice, currency=eur, order=date; ritm lent + plafon mic (Cloudflare 403 la ritmul generic, 28.12.2026)",
+            note="minprice/maxprice, currency=eur, order=date; ritm foarte lent + plafon mic (Cloudflare 403 după 1 pagină la 8-15s, run #235 29.12.2026; HTTP simplu = 403 direct)",
             fetch_mode="playwright",
-            delay_override=(8.0, 15.0),
-            max_pages_cap=25,
+            delay_override=(30.0, 60.0),
+            max_pages_cap=10,
             wait_selector="div.article-item",
+            block_retry_delay=60.0,
         ),
         PlatformSpec(
             source="plusauto",
@@ -599,11 +603,19 @@ class PlaywrightFetcher:
             return None, None
 
 
-def _fetch_with_retry(fetcher, url: str, sleep_fn) -> Tuple[Optional[int], Optional[str]]:
-    """Un fetch + o singură reîncercare cu backoff la 5xx / timeout (None)."""
+def _fetch_with_retry(fetcher, url: str, sleep_fn, block_retry_delay=None) -> Tuple[Optional[int], Optional[str]]:
+    """Un fetch + o singură reîncercare cu backoff la 5xx / timeout (None).
+
+    Pentru platformele cu ``block_retry_delay`` (BestAuto), un 403/429
+    primește o singură reîncercare după o pauză lungă — dacă blocarea e de
+    ritm, trece; dacă e anti-bot dur, al doilea 403 oprește platforma.
+    """
     status, html = fetcher(url)
     if status is None or status >= 500:
         sleep_fn(_RETRY_BACKOFF_SECONDS)
+        status, html = fetcher(url)
+    if status in (403, 429) and block_retry_delay:
+        sleep_fn(float(block_retry_delay))
         status, html = fetcher(url)
     return status, html
 
@@ -645,15 +657,15 @@ def _record_identity(record: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def _save_batch(spec: PlatformSpec, records: List[Dict[str, Any]], db_path) -> None:
+def _save_batch(spec: PlatformSpec, records: List[Dict[str, Any]], db_path) -> Dict[str, Any]:
     import pandas as pd
 
     import db_helper
 
     df = pd.DataFrame(records)
-    db_helper.save_scraped_data(
+    return db_helper.save_scraped_data(
         df, source_name=spec.source, db_path=db_path or db_helper.DB_PATH
-    )
+    ) or {}
 
 
 def run_census_platform(
@@ -723,6 +735,11 @@ def run_census_platform(
         "next_page": start_page,
         "exhausted": False,
         "listings_in_band": 0,
+        # Anunțuri cu adevărat noi inserate de ACEASTĂ trecere (din
+        # save_scraped_data). Trecerile surori (AutoScout24 DE/AT) împart
+        # același source, deci numărarea per sursă le dubla totalul comun
+        # (4.243 la ambele în raportul run-ului #235).
+        "listings_new": 0,
         "out_of_band": 0,
         "new_ids": 0,
         "error": None,
@@ -757,11 +774,11 @@ def run_census_platform(
         urls = {p: spec.url_builder(p, lo, hi) for p in batch_pages}
 
         if len(batch_pages) == 1:
-            results = {batch_pages[0]: _fetch_with_retry(fetcher, urls[batch_pages[0]], sleep_fn)}
+            results = {batch_pages[0]: _fetch_with_retry(fetcher, urls[batch_pages[0]], sleep_fn, spec.block_retry_delay)}
         else:
             with ThreadPoolExecutor(max_workers=len(batch_pages)) as pool:
                 futures = {
-                    p: pool.submit(_fetch_with_retry, fetcher, urls[p], sleep_fn)
+                    p: pool.submit(_fetch_with_retry, fetcher, urls[p], sleep_fn, spec.block_retry_delay)
                     for p in batch_pages
                 }
                 results = {p: futures[p].result() for p in batch_pages}
@@ -786,6 +803,22 @@ def run_census_platform(
                     f"http_{status}" if status is not None else "fetch_failed"
                 )
                 next_page = current
+                if (
+                    status in (403, 429)
+                    and stats["pages_done"] == 0
+                    and current == start_page > 1
+                ):
+                    # Blocat chiar pe prima pagină reluată din checkpoint:
+                    # pagina poate fi dincolo de capătul listei (AutoUncle
+                    # checkpoint 101: live 404, dar CI a primit 403 de la
+                    # Cloudflare, run #235) — reluarea aceleiași pagini
+                    # adânci în fiecare noapte ar bloca recensământul
+                    # definitiv. Raportăm blocarea onest, dar următoarea
+                    # rulare pornește un recensământ proaspăt de la cele
+                    # mai noi anunțuri; dacă blocarea e reală, pagina 1
+                    # o va arăta la fel de clar.
+                    next_page = 1
+                    stats["checkpoint_reset"] = True
                 stopped = True
                 break
             try:
@@ -842,7 +875,8 @@ def run_census_platform(
         # Salvare per lot (inclusiv lotul parțial dinaintea unei opriri).
         if save and batch_kept:
             try:
-                _save_batch(spec, batch_kept, db_path)
+                save_stats = _save_batch(spec, batch_kept, db_path)
+                stats["listings_new"] += int(save_stats.get("new") or 0)
             except Exception as exc:
                 # Datele lotului nu s-au salvat: reluăm de la începutul
                 # lotului, ca să nu pierdem pagini în tăcere.

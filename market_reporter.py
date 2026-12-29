@@ -59,6 +59,7 @@ def previous_report_gap_days(output_dir: str, today: datetime.date = None):
 _HEALTH_STATUS_LABELS = {
     "ok": "✅ OK",
     "zero_results": "⚠️ 0 rezultate",
+    "partial": "⚠️ Parțial (blocat după progres)",
     "failed": "❌ Eșuat",
     "import_failed": "❌ Import eșuat",
     "disabled": "⏸️ Dezactivat",
