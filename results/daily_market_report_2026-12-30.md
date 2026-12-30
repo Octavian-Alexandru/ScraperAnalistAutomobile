@@ -1,26 +1,26 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 30 December 2026, 15:53  
-> **Univers Analizat:** 156,762 anunțuri istoric (39,785 active în banda 1.000–15.000 €, dintre care 39,785 văzute în ultimele 7 zile; 44,323 active în total, inclusiv istoricul peste bandă)  
+> **Data Generării:** 30 December 2026, 21:57  
+> **Univers Analizat:** 157,647 anunțuri istoric (40,408 active în banda 1.000–15.000 €, dintre care 40,408 văzute în ultimele 7 zile; 45,223 active în total, inclusiv istoricul peste bandă)  
 > **Platforme cu anunțuri în DB:** autouncle, autovit, cautimasina, willhaben, otomoto, autoscout24, plusauto, olx, bestauto, lajumate, carzz
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Bandă (1.000–15.000 €):** `39,785` (total active incl. peste bandă: 44,323)
-- **Total Înregistrări Istorice de Preț:** `161,803`
-- **Mașini cu Ieftiniri Înregistrate (în bandă):** `3,638`
-- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,287`
+- **Anunțuri Active în Bandă (1.000–15.000 €):** `40,408` (total active incl. peste bandă: 45,223)
+- **Total Înregistrări Istorice de Preț:** `162,709`
+- **Mașini cu Ieftiniri Înregistrate (în bandă):** `3,654`
+- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,299`
 
 ---
 
 ## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Dacia Duster Laureate Duster dCi 110 FAP 4x2](https://www.autoscout24.com/offers/dacia-duster-laureate-duster-dci-110-fap-4x2-diesel-grey-cat_ma16360mo19264-e4af13fc-7e2a-4da0-8632-f61c203dd63a) | 8,995 € | 12,800 € | **78/100** | +2,227 € | 21.1% |
-| [Fiat 500 LOUNGE*PANO*UCONNECT*PDC*KLIMAAUT*K…](https://www.autoscout24.com/offers/fiat-500-lounge-pano-uconnect-pdc-klimaaut-komfort-p-gasoline-grey-cat_ma28mo15160-52386c86-5a3a-404b-9bde-84c31bc355e6) | 7,490 € | 12,857 € | **78/100** | +3,238 € | 33.7% |
-| [Opel Meriva B Edition](https://www.autoscout24.com/offers/opel-meriva-b-edition-gasoline-green-cat_ma54mo18341-fe2c7ec5-c06a-4beb-93e3-7128640cba1e) | 3,690 € | 8,942 € | **70/100** | +3,308 € | 58.7% |
-| [Volkswagen Golf VW Golf 7 Allstar 2.0 TDI 15…](https://www.autoscout24.com/offers/volkswagen-golf-vw-golf-7-allstar-2-0-tdi-150-ps-navi-carplay-diesel-silver-cat_ma74mo2084-220a1e76-c9ee-4471-b7ac-e9e0eaec94b8) | 7,999 € | 12,596 € | **67/100** | +1,638 € | 15.0% |
-| [Renault Megane Grandtour BUSINESS EDITION*AU…](https://www.autoscout24.com/offers/renault-megane-grandtour-business-edition-aut-navi-sitzh-diesel-grey-cat_ma60mo1965-c1a63f11-89d6-4e3f-99d7-2eaf5068e7f5) | 13,890 € | 17,419 € | **62/100** | +1,466 € | 9.2% |
+| [Volkswagen up! 1.0 Move MPI BMT Klima Radio](https://www.autoscout24.com/offers/volkswagen-up-1-0-move-mpi-bmt-klima-radio-gasoline-white-cat_ma74mo19750-547e01c0-b6c7-40e9-9ecc-26df591ef18c) | 10,390 € | 15,433 € | **81/100** | +3,451 € | 28.8% |
+| [Ford S-Max Trend AWD 4×4](https://www.autoscout24.com/offers/ford-s-max-trend-awd-4-4-diesel-grey-cat_ma29mo18761-6db57888-16be-42ca-8554-cd2422801575) | 11,999 € | 16,601 € | **78/100** | +2,539 € | 18.1% |
+| [Opel Astra GS](https://www.autoscout24.com/offers/opel-astra-gs-gasoline-white-cat_ma54mo1916-1b92d6e5-57fa-4ee8-a4a7-082c45b7a5a0) | 14,000 € | 18,253 € | **76/100** | +2,985 € | 19.5% |
+| [Chevrolet Spark LS](https://www.autoscout24.com/offers/chevrolet-spark-ls-gasoline-green-cat_ma19mo19221-661ad15c-25ed-4ec4-a0f2-a1f055cbe355) | 2,500 € | 7,328 € | **70/100** | +3,464 € | 89.6% |
+| [Renault Scenic Energy TCe 115 Bose Edition](https://www.autoscout24.com/offers/renault-scenic-energy-tce-115-bose-edition-gasoline-cat_ma60mo14786-be59f160-48fd-4963-bfbc-b487405e65cc) | 1,200 € | 7,503 € | **70/100** | +4,173 € | 125.3% |
 
 ---
 
@@ -36,6 +36,7 @@
 ⚠️ **De verificat manual** (scădere >50% dintr-o dată — probabil eroare de extracție, nu chilipir):
 | Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |
 |---|---|---|---|---|---|
+| [Seat Ibiza 2011 1.2diesel euro5](https://www.olx.ro/d/oferta/seat-ibiza-2011-1-2diesel-euro5-IDlayHl.html?search_reason=search%7Corganic) | OLX | 205,596 € | 2,056 € | **-203,540 €** | -99.0% |
 | [Vw Golf 7 R-line 4 Motion Posibilitat…](https://www.bestauto.ro/anunturi/auto-moto/masini-second-hand/vw/golf/anunt/vw-golf-7-r-line-4-motion-posibilitate-rate-garantie-transport-gratuit/0gh4gge1ghg37d07deh1f73620g20edi.html) | BESTAUTO | 9,500 € | 2,550 € | **-6,950 €** | -73.2% |
 
 ---
@@ -68,9 +69,9 @@
 |---|---|---|---|---|---|---|---|---|
 | **AT** | Opel Corsa F 1.2 Facelift Fer… | 13,990 € | 17,739 € | 845 € | **+2,904 €** | **+19.6%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/opel-corsa-f-1-2-facelift-fernlichtass-kam-led-pdc-gasoline-white-cat_ma54mo1918-5bf14a12-8cc7-40a4-ae59-bf947d4c9a9c) |
 | **PL** | Peugeot 2008 BlueHDi 110 Acti… | 13,417 € | 17,037 € | 815 € | **+2,805 €** | **+19.7%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/peugeot-2008-ID6InmSd.html) |
+| **DE** | Opel Corsa YES SHZ+LHZ/PDC/AL… | 14,399 € | 18,169 € | 1,015 € | **+2,755 €** | **+17.9%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/opel-corsa-yes-shz+lhz-pdc-allwetter-carplay-gasoline-blue-cat_ma54mo1918-83558b98-bd56-4053-bc81-c9f927cf325d) |
+| **AT** | Nissan Micra 1,0 IG-T  N-Styl… | 12,990 € | 16,590 € | 845 € | **+2,755 €** | **+19.9%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/nissan-micra-1-0-ig-t-n-style-automatik-gasoline-orange-cat_ma52mo1904-d21fc202-b3cd-438d-be34-c918bea0ac81) |
 | **AT** | KIA Ceed 100PS TurboBenziner | 13,870 € | 17,439 € | 845 € | **+2,724 €** | **+18.5%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/kia-ceed-100ps-turbobenziner-1959215220/) |
-| **DE** | Mercedes-Benz C 200 d T Avant… | 14,490 € | 18,207 € | 1,015 € | **+2,702 €** | **+17.4%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/mercedes-benz-c-200-d-t-avantgarde-navi-led-tempo-cam-s-heft-diesel-black-cat_ma47mo1860-f5fe0783-9e2a-477a-acf6-e2408e7fe0e5) |
-| **PL** | Skoda Superb 2.0 TDI SCR Ambi… | 14,319 € | 17,796 € | 815 € | **+2,662 €** | **+17.6%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/skoda-superb-ID6IeKjp.html) |
 
 ---
 
@@ -81,26 +82,26 @@
 | Mobile.de (Germania) | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API… |
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
-| AutoUncle | ✅ OK | 147 | 0 | 11s | — |
-| Autovit | ✅ OK | 158 | 0 | 30s | — |
-| OLX | ✅ OK | 173 | 0 | 37s | — |
+| AutoUncle | ✅ OK | 172 | 0 | 14s | — |
+| Autovit | ✅ OK | 160 | 0 | 30s | — |
+| OLX | ✅ OK | 138 | 0 | 39s | — |
 | BestAuto | ✅ OK | 24 | 0 | 49s | — |
-| Plus-Auto | ✅ OK | 104 | 0 | 19s | — |
+| Plus-Auto | ✅ OK | 104 | 0 | 20s | — |
 | CarZZ | ✅ OK | 34 | 0 | 21s | — |
-| Lajumate | ✅ OK | 47 | 0 | 8s | — |
-| AutoScout24 | ✅ OK | 192 | 189 | 26s | — |
-| Willhaben (Austria) | ✅ OK | 147 | 0 | 12s | — |
-| Otomoto (Polonia) | ✅ OK | 160 | 0 | 110s | — |
+| Lajumate | ✅ OK | 41 | 0 | 9s | — |
+| AutoScout24 | ✅ OK | 200 | 185 | 28s | — |
+| Willhaben (Austria) | ✅ OK | 149 | 0 | 11s | — |
+| Otomoto (Polonia) | ✅ OK | 159 | 0 | 147s | — |
 
 ---
 
 ## 8. 📈 Evoluția Pieței (bandă 1.000–15.000 €)
 | Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |
 |---|---|---|---|---|---|
-| Acum | 2026-12-30 | 39,785 | — | 8,700 € | — |
-| Acum 2 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +16,733 (+72.6%) | 9,532 € | -8.7% |
+| Acum | 2026-12-30 | 40,408 | — | 8,650 € | — |
+| Acum 2 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +17,356 (+75.3%) | 9,532 € | -9.3% |
 
-Ultima zi (2026-12-30): 10,519 anunțuri noi, 377 cu scăderi de preț.
+Ultima zi (2026-12-30): 11,128 anunțuri noi, 394 cu scăderi de preț.
 
 *Agregatele noi sunt calculate doar pe banda de colectare; zilele înregistrate înainte de faza 7 includ și anunțuri peste bandă, deci prima comparație poate arăta un salt de definiție, nu de piață.*
 
