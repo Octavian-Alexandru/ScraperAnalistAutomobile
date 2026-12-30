@@ -1,79 +1,79 @@
 {
   "autoscout24_at": {
-    "exhausted": false,
-    "last_run_listings": 2325,
-    "last_run_pages": 120,
-    "next_page": 121,
-    "updated_at": "2026-12-29T10:32:37.758353+00:00"
+    "exhausted": true,
+    "last_run_listings": 1587,
+    "last_run_pages": 81,
+    "next_page": 1,
+    "updated_at": "2026-12-30T11:47:33.881240+00:00"
   },
   "autoscout24_de": {
-    "exhausted": false,
-    "last_run_listings": 2278,
-    "last_run_pages": 120,
-    "next_page": 121,
-    "updated_at": "2026-12-29T10:30:57.462573+00:00"
+    "exhausted": true,
+    "last_run_listings": 1576,
+    "last_run_pages": 81,
+    "next_page": 1,
+    "updated_at": "2026-12-30T11:46:26.029726+00:00"
   },
   "autouncle": {
-    "exhausted": false,
+    "exhausted": true,
     "last_run_listings": 0,
     "last_run_pages": 0,
-    "next_page": 101,
-    "updated_at": "2026-12-29T10:10:40.472484+00:00"
+    "next_page": 1,
+    "updated_at": "2026-12-30T11:17:50.104374+00:00"
   },
   "autovit": {
     "exhausted": false,
-    "last_run_listings": 3804,
+    "last_run_listings": 3795,
     "last_run_pages": 120,
-    "next_page": 241,
-    "updated_at": "2026-12-29T10:21:45.373515+00:00"
+    "next_page": 361,
+    "updated_at": "2026-12-30T11:28:48.049743+00:00"
   },
   "bestauto": {
     "exhausted": false,
     "last_run_listings": 24,
     "last_run_pages": 1,
-    "next_page": 3,
-    "updated_at": "2026-12-29T10:25:23.339971+00:00"
+    "next_page": 4,
+    "updated_at": "2026-12-30T11:41:32.371856+00:00"
   },
   "carzz": {
     "exhausted": true,
-    "last_run_listings": 25,
+    "last_run_listings": 24,
     "last_run_pages": 3,
     "next_page": 1,
-    "updated_at": "2026-12-29T10:27:29.996445+00:00"
+    "updated_at": "2026-12-30T11:43:31.069802+00:00"
   },
   "lajumate": {
     "exhausted": true,
-    "last_run_listings": 1838,
+    "last_run_listings": 1823,
     "last_run_pages": 82,
     "next_page": 1,
-    "updated_at": "2026-12-29T10:29:16.985095+00:00"
+    "updated_at": "2026-12-30T11:45:22.556729+00:00"
   },
   "olx": {
-    "exhausted": true,
-    "last_run_listings": 825,
-    "last_run_pages": 39,
-    "next_page": 1,
-    "updated_at": "2026-12-29T10:24:54.790708+00:00"
+    "exhausted": false,
+    "last_run_listings": 3192,
+    "last_run_pages": 120,
+    "next_page": 121,
+    "updated_at": "2026-12-30T11:39:18.892039+00:00"
   },
   "otomoto": {
-    "exhausted": true,
-    "last_run_listings": 1970,
-    "last_run_pages": 67,
-    "next_page": 1,
-    "updated_at": "2026-12-29T11:11:15.535395+00:00"
+    "exhausted": false,
+    "last_run_listings": 1516,
+    "last_run_pages": 52,
+    "next_page": 53,
+    "updated_at": "2026-12-30T12:06:58.997005+00:00"
   },
   "plusauto": {
     "exhausted": false,
-    "last_run_listings": 478,
+    "last_run_listings": 290,
     "last_run_pages": 120,
-    "next_page": 241,
-    "updated_at": "2026-12-29T10:27:26.498116+00:00"
+    "next_page": 361,
+    "updated_at": "2026-12-30T11:43:28.651474+00:00"
   },
   "willhaben": {
     "exhausted": false,
-    "last_run_listings": 3565,
+    "last_run_listings": 3569,
     "last_run_pages": 120,
-    "next_page": 241,
-    "updated_at": "2026-12-29T10:34:10.968093+00:00"
+    "next_page": 361,
+    "updated_at": "2026-12-30T11:49:02.591890+00:00"
   }
 }
