@@ -1,26 +1,26 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 30 December 2026, 12:09  
-> **Univers Analizat:** 155,836 anunțuri istoric (39,168 active în banda 1.000–15.000 €, dintre care 39,168 văzute în ultimele 7 zile; 43,367 active în total, inclusiv istoricul peste bandă)  
-> **Platforme cu anunțuri în DB:** autouncle, autovit, cautimasina, willhaben, otomoto, plusauto, autoscout24, olx, bestauto, lajumate, carzz
+> **Data Generării:** 30 December 2026, 15:53  
+> **Univers Analizat:** 156,762 anunțuri istoric (39,785 active în banda 1.000–15.000 €, dintre care 39,785 văzute în ultimele 7 zile; 44,323 active în total, inclusiv istoricul peste bandă)  
+> **Platforme cu anunțuri în DB:** autouncle, autovit, cautimasina, willhaben, otomoto, autoscout24, plusauto, olx, bestauto, lajumate, carzz
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Bandă (1.000–15.000 €):** `39,168` (total active incl. peste bandă: 43,367)
-- **Total Înregistrări Istorice de Preț:** `160,832`
-- **Mașini cu Ieftiniri Înregistrate (în bandă):** `3,618`
-- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,267`
+- **Anunțuri Active în Bandă (1.000–15.000 €):** `39,785` (total active incl. peste bandă: 44,323)
+- **Total Înregistrări Istorice de Preț:** `161,803`
+- **Mașini cu Ieftiniri Înregistrate (în bandă):** `3,638`
+- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,287`
 
 ---
 
 ## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Dacia Duster Lauréate 110 CP / Puțin scump](https://www.autouncle.ro/ro/d/6205523-second-hand-2018-dacia-duster-laureate-110-cp) | 10,650 € | 14,898 € | **82/100** | +2,532 € | 20.5% |
-| [Renault Kadjar 130 CP / Preț bun](https://www.autouncle.ro/ro/d/6205520-second-hand-2018-renault-kadjar-130-cp) | 8,990 € | 15,054 € | **81/100** | +3,787 € | 33.6% |
-| [Peugeot 3008 Active 120 CP / Preț OK](https://www.autouncle.ro/ro/d/6205519-second-hand-2018-peugeot-3008-active-120-cp) | 8,950 € | 14,339 € | **81/100** | +2,898 € | 25.3% |
-| [Ford Focus Titanium 125 CP / Preț OK](https://www.autouncle.ro/ro/d/6205514-second-hand-2018-ford-focus-titanium-125-cp) | 6,950 € | 11,401 € | **81/100** | +2,508 € | 28.2% |
-| [Renault Mégane GrandTour LIMITED 140 CP / Pr…](https://www.autouncle.ro/ro/d/6205491-second-hand-2019-renault-megane-grandtour-limited-140-cp) | 9,450 € | 15,688 € | **81/100** | +4,108 € | 35.5% |
+| [Dacia Duster Laureate Duster dCi 110 FAP 4x2](https://www.autoscout24.com/offers/dacia-duster-laureate-duster-dci-110-fap-4x2-diesel-grey-cat_ma16360mo19264-e4af13fc-7e2a-4da0-8632-f61c203dd63a) | 8,995 € | 12,800 € | **78/100** | +2,227 € | 21.1% |
+| [Fiat 500 LOUNGE*PANO*UCONNECT*PDC*KLIMAAUT*K…](https://www.autoscout24.com/offers/fiat-500-lounge-pano-uconnect-pdc-klimaaut-komfort-p-gasoline-grey-cat_ma28mo15160-52386c86-5a3a-404b-9bde-84c31bc355e6) | 7,490 € | 12,857 € | **78/100** | +3,238 € | 33.7% |
+| [Opel Meriva B Edition](https://www.autoscout24.com/offers/opel-meriva-b-edition-gasoline-green-cat_ma54mo18341-fe2c7ec5-c06a-4beb-93e3-7128640cba1e) | 3,690 € | 8,942 € | **70/100** | +3,308 € | 58.7% |
+| [Volkswagen Golf VW Golf 7 Allstar 2.0 TDI 15…](https://www.autoscout24.com/offers/volkswagen-golf-vw-golf-7-allstar-2-0-tdi-150-ps-navi-carplay-diesel-silver-cat_ma74mo2084-220a1e76-c9ee-4471-b7ac-e9e0eaec94b8) | 7,999 € | 12,596 € | **67/100** | +1,638 € | 15.0% |
+| [Renault Megane Grandtour BUSINESS EDITION*AU…](https://www.autoscout24.com/offers/renault-megane-grandtour-business-edition-aut-navi-sitzh-diesel-grey-cat_ma60mo1965-c1a63f11-89d6-4e3f-99d7-2eaf5068e7f5) | 13,890 € | 17,419 € | **62/100** | +1,466 € | 9.2% |
 
 ---
 
@@ -62,15 +62,15 @@
 
 ---
 
-## 6. 🚢 Top Oportunități de Import (AT, PL) -> România
+## 6. 🚢 Top Oportunități de Import (AT, DE, PL) -> România
 *Preț extern în banda 1.000–15.000 €; prețul RO estimat poate depăși banda — e rezultatul arbitrajului.*
 | Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |
 |---|---|---|---|---|---|---|---|---|
-| **AT** | KIA Stonic KIA Stonic 1,25 MP… | 13,800 € | 17,476 € | 845 € | **+2,831 €** | **+19.3%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/kia-stonic-kia-stonic-1-25-mpi-isg-silber-84-ps-ez-10-2022-nur-56-000-km-erstbesitz-1800033074/) |
+| **AT** | Opel Corsa F 1.2 Facelift Fer… | 13,990 € | 17,739 € | 845 € | **+2,904 €** | **+19.6%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/opel-corsa-f-1-2-facelift-fernlichtass-kam-led-pdc-gasoline-white-cat_ma54mo1918-5bf14a12-8cc7-40a4-ae59-bf947d4c9a9c) |
 | **PL** | Peugeot 2008 BlueHDi 110 Acti… | 13,417 € | 17,037 € | 815 € | **+2,805 €** | **+19.7%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/peugeot-2008-ID6InmSd.html) |
 | **AT** | KIA Ceed 100PS TurboBenziner | 13,870 € | 17,439 € | 845 € | **+2,724 €** | **+18.5%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/kia-ceed-100ps-turbobenziner-1959215220/) |
+| **DE** | Mercedes-Benz C 200 d T Avant… | 14,490 € | 18,207 € | 1,015 € | **+2,702 €** | **+17.4%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/mercedes-benz-c-200-d-t-avantgarde-navi-led-tempo-cam-s-heft-diesel-black-cat_ma47mo1860-f5fe0783-9e2a-477a-acf6-e2408e7fe0e5) |
 | **PL** | Skoda Superb 2.0 TDI SCR Ambi… | 14,319 € | 17,796 € | 815 € | **+2,662 €** | **+17.6%** | model ML | [Vezi Oferta](https://www.otomoto.pl/osobowe/oferta/skoda-superb-ID6IeKjp.html) |
-| **AT** | Skoda Kamiq 1,0 TSI Ambition | 14,999 € | 18,502 € | 845 € | **+2,658 €** | **+16.8%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-kamiq-1-0-tsi-ambition-1747365874/) |
 
 ---
 
@@ -81,27 +81,26 @@
 | Mobile.de (Germania) | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API… |
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
-| AutoUncle | ⚠️ 0 rezultate | 0 | 0 | — | — |
-| Autovit | ✅ OK | 3,795 | 1,780 | — | — |
-| OLX | ✅ OK | 3,192 | 754 | — | — |
-| BestAuto | ⚠️ Parțial (blocat după progres) | 24 | 19 | — | http_403 |
-| Plus-Auto | ✅ OK | 290 | 276 | — | — |
-| CarZZ | ✅ OK | 24 | 18 | — | — |
-| Lajumate | ✅ OK | 1,823 | 11 | — | — |
-| AutoScout24 (Germania) | ✅ OK | 1,576 | 1,391 | — | — |
-| AutoScout24 (Austria) | ✅ OK | 1,587 | 1,174 | — | — |
-| Willhaben (Austria) | ✅ OK | 3,569 | 2,771 | — | — |
-| Otomoto (Polonia) | ⚠️ Parțial (blocat după progres) | 1,516 | 1,174 | — | http_504 |
+| AutoUncle | ✅ OK | 147 | 0 | 11s | — |
+| Autovit | ✅ OK | 158 | 0 | 30s | — |
+| OLX | ✅ OK | 173 | 0 | 37s | — |
+| BestAuto | ✅ OK | 24 | 0 | 49s | — |
+| Plus-Auto | ✅ OK | 104 | 0 | 19s | — |
+| CarZZ | ✅ OK | 34 | 0 | 21s | — |
+| Lajumate | ✅ OK | 47 | 0 | 8s | — |
+| AutoScout24 | ✅ OK | 192 | 189 | 26s | — |
+| Willhaben (Austria) | ✅ OK | 147 | 0 | 12s | — |
+| Otomoto (Polonia) | ✅ OK | 160 | 0 | 110s | — |
 
 ---
 
 ## 8. 📈 Evoluția Pieței (bandă 1.000–15.000 €)
 | Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |
 |---|---|---|---|---|---|
-| Acum | 2026-12-30 | 39,168 | — | 8,700 € | — |
-| Acum 2 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +16,116 (+69.9%) | 9,532 € | -8.7% |
+| Acum | 2026-12-30 | 39,785 | — | 8,700 € | — |
+| Acum 2 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +16,733 (+72.6%) | 9,532 € | -8.7% |
 
-Ultima zi (2026-12-30): 9,914 anunțuri noi, 351 cu scăderi de preț.
+Ultima zi (2026-12-30): 10,519 anunțuri noi, 377 cu scăderi de preț.
 
 *Agregatele noi sunt calculate doar pe banda de colectare; zilele înregistrate înainte de faza 7 includ și anunțuri peste bandă, deci prima comparație poate arăta un salt de definiție, nu de piață.*
 
@@ -110,17 +109,17 @@ Ultima zi (2026-12-30): 9,914 anunțuri noi, 351 cu scăderi de preț.
 ## 9. 🗂️ Acoperire Recensământ (filtru 1.000–15.000 €)
 | Platformă | Pagini parcurse | Anunțuri în filtru | În afara filtrului | Stare |
 |---|---|---|---|---|
-| AutoUncle | 0 | 0 | 0 | ✅ complet |
-| Autovit | 120 | 3,795 | 0 | ▶️ continuă de la pagina 361 |
-| OLX | 120 | 3,192 | 84 | ▶️ continuă de la pagina 121 |
-| BestAuto | 1 | 24 | 0 | ⛔ blocat: http_403 |
-| Plus-Auto | 120 | 290 | 2,110 | ▶️ continuă de la pagina 361 |
-| CarZZ | 3 | 24 | 9 | ✅ complet |
-| Lajumate | 82 | 1,823 | 427 | ✅ complet |
-| AutoScout24 (Germania) | 81 | 1,576 | 0 | ✅ complet |
 | AutoScout24 (Austria) | 81 | 1,587 | 0 | ✅ complet |
-| Willhaben (Austria) | 120 | 3,569 | 0 | ▶️ continuă de la pagina 361 |
-| Otomoto (Polonia) | 52 | 1,516 | 116 | ⛔ blocat: http_504 |
+| AutoScout24 (Germania) | 81 | 1,576 | 0 | ✅ complet |
+| autouncle | 0 | 0 | 0 | ✅ complet |
+| autovit | 120 | 3,795 | 0 | ▶️ continuă de la pagina 361 |
+| bestauto | 1 | 24 | 0 | ▶️ continuă de la pagina 4 |
+| carzz | 3 | 24 | 0 | ✅ complet |
+| lajumate | 82 | 1,823 | 0 | ✅ complet |
+| olx | 120 | 3,192 | 0 | ▶️ continuă de la pagina 121 |
+| otomoto | 52 | 1,516 | 0 | ▶️ continuă de la pagina 53 |
+| plusauto | 120 | 290 | 0 | ▶️ continuă de la pagina 361 |
+| willhaben | 120 | 3,569 | 0 | ▶️ continuă de la pagina 361 |
 
 ---
 
