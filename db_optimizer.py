@@ -164,6 +164,36 @@ def archive_old_descriptions(
             "archive_path": archive_path}
 
 
+# Indecși grei eliminați definitiv (faza 9): costau ~33 MB din DB-ul comis
+# și au împins push-ul night_full #238 peste limita GitHub de 100 MB.
+HEAVY_INDEXES = (
+    "idx_listings_url", "idx_listings_country", "idx_listings_source",
+    "idx_listings_vin", "idx_listings_active", "idx_listings_last_seen",
+    "idx_listings_year_price", "idx_price_history_date",
+)
+# Limita dură pentru DB-ul comis: peste ea compactarea escaladează
+# (arhivare descrieri inactive) înainte de push, nu doar avertizează.
+DB_HARD_LIMIT_MB = float(os.environ.get("DB_HARD_LIMIT_MB") or 90)
+
+
+def drop_heavy_indexes(db_path: str = DB_PATH) -> Dict[str, Any]:
+    """Șterge indecșii grei; spațiul se recuperează la VACUUM-ul următor."""
+    if not os.path.exists(db_path):
+        return {"status": "skipped", "dropped": []}
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        existing = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index'")}
+        dropped = [i for i in HEAVY_INDEXES if i in existing]
+        for index in dropped:
+            conn.execute(f"DROP INDEX IF EXISTS {index};")
+    finally:
+        conn.close()
+    if dropped:
+        logger.info(f"Indecși grei eliminați: {', '.join(dropped)}")
+    return {"status": "success", "dropped": dropped}
+
+
 def compact_database(db_path: str = DB_PATH, archive: bool = False) -> Dict[str, Any]:
     """Checkpoint WAL + VACUUM: recuperează spațiul paginilor eliberate.
 
@@ -175,6 +205,7 @@ def compact_database(db_path: str = DB_PATH, archive: bool = False) -> Dict[str,
     if not os.path.exists(db_path):
         return {"status": "skipped", "message": "Baza de date nu există."}
     initial_mb = os.path.getsize(db_path) / (1024 * 1024)
+    dropped = drop_heavy_indexes(db_path)
     archived = archive_old_descriptions(db_path) if archive else {"archived": 0}
     conn = sqlite3.connect(db_path, isolation_level=None)
     try:
@@ -197,7 +228,42 @@ def compact_database(db_path: str = DB_PATH, archive: bool = False) -> Dict[str,
     return {"status": "success", "initial_size_mb": round(initial_mb, 2),
             "final_size_mb": round(final_mb, 2),
             "archived_descriptions": archived.get("archived", 0),
+            "dropped_indexes": dropped.get("dropped", []),
             "db_path": db_path}
+
+
+def ensure_db_under_limit(db_path: str = DB_PATH,
+                          hard_limit_mb: float = DB_HARD_LIMIT_MB) -> Dict[str, Any]:
+    """Gard dur: DB-ul comis nu pleacă spre push peste limita sigură.
+
+    Escaladare: compactare (indecși grei + VACUUM) → arhivarea tuturor
+    descrierilor inactive → compactare din nou. Întoarce under_limit
+    explicit; scanarea care doar avertiza a lăsat #238 să piardă tot
+    recensământul la push respins.
+    """
+    if not os.path.exists(db_path):
+        return {"status": "skipped", "under_limit": True}
+    size_mb = os.path.getsize(db_path) / (1024 * 1024)
+    steps = []
+    if size_mb > hard_limit_mb:
+        result = compact_database(db_path, archive=True)
+        steps.append({"step": "compact", "final_size_mb": result["final_size_mb"]})
+        size_mb = result["final_size_mb"]
+    if size_mb > hard_limit_mb:
+        archived = archive_old_descriptions(db_path, older_than_days=0)
+        result = compact_database(db_path, archive=False)
+        steps.append({"step": "archive_all_inactive_descriptions",
+                      "archived": archived.get("archived", 0),
+                      "final_size_mb": result["final_size_mb"]})
+        size_mb = result["final_size_mb"]
+    under = size_mb <= hard_limit_mb
+    if not under:
+        logger.error(
+            f"DB la {size_mb:.1f} MB peste limita dură de {hard_limit_mb:.0f} MB "
+            "după escaladare — push-ul riscă respingere peste 100 MB.")
+    return {"status": "success", "size_mb": round(size_mb, 2),
+            "hard_limit_mb": hard_limit_mb, "under_limit": under,
+            "steps": steps, "db_path": db_path}
 
 
 def optimize_database(db_path: str = DB_PATH) -> Dict[str, Any]:

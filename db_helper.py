@@ -149,16 +149,19 @@ def init_db(db_path: str = DB_PATH):
             );
         """)
 
-        # 3. Indecsi de performanta pentru cautare ultra-rapida
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_url ON listings(url);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_country ON listings(country);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_source ON listings(source);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_vin ON listings(vin);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_active ON listings(is_active);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_last_seen ON listings(last_seen);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_listings_year_price ON listings(year, price_eur);")
+        # 3. Indecsi: doar cel folosit efectiv în join-uri. Ceilalți
+        # (url/last_seen/source/country/active/vin/year_price/date) costau
+        # ~33 MB din fișierul comis — DB-ul ajunsese la 95,4 MB și push-ul
+        # night_full #238 a fost respins peste limita GitHub de 100 MB,
+        # pierzând tot recensământul. Interogările pe 146k rânduri rămân
+        # sub secundă și fără ei; car_id (PK) acoperă căutările punctuale.
+        for heavy_index in (
+            "idx_listings_url", "idx_listings_country", "idx_listings_source",
+            "idx_listings_vin", "idx_listings_active", "idx_listings_last_seen",
+            "idx_listings_year_price", "idx_price_history_date",
+        ):
+            cursor.execute(f"DROP INDEX IF EXISTS {heavy_index};")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_price_history_car ON price_history(car_id);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_price_history_date ON price_history(recorded_at);")
 
         conn.commit()
 

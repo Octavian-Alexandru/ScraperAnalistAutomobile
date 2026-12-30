@@ -892,13 +892,22 @@ def run_pipeline(
     # DB-ul după ultimele scrieri și verificăm toate artefactele comise.
     # -------------------------------------------------------------
     try:
-        from db_optimizer import compact_database, db_size_report
+        from db_optimizer import compact_database, db_size_report, ensure_db_under_limit
         from artifact_guard import scan_oversized_artifacts
         report = db_size_report(DB_PATH)
         if report.get("over_warn_threshold"):
             print(f"    [!] DB la {report['size_mb']:.1f} MB, peste pragul de "
                   f"{report['warn_mb']:.0f} MB — compactăm cu arhivare...")
             compact_database(DB_PATH, archive=True)
+            report = db_size_report(DB_PATH)
+        # Gard dur (faza 9): #238 a rulat 1h30, dar push-ul a fost respins
+        # cu DB-ul peste 100 MB și recensământul s-a pierdut. Avertismentul
+        # nu ajunge — escaladăm până sub limita sigură înainte de push.
+        guard = ensure_db_under_limit(DB_PATH)
+        if guard.get("steps"):
+            print(f"    Gard DB: {guard['size_mb']:.1f} MB "
+                  f"(limită dură {guard['hard_limit_mb']:.0f} MB, "
+                  f"sub limită: {guard['under_limit']})")
             report = db_size_report(DB_PATH)
         print(f"    DB final: {report['size_mb']:.1f} MB "
               f"(cele mai mari: "
