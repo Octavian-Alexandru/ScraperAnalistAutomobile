@@ -1,26 +1,35 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 31 December 2026, 10:17  
-> **Univers Analizat:** 164,086 anunțuri istoric (47,018 active în banda 1.000–15.000 €, dintre care 47,018 văzute în ultimele 7 zile; 51,833 active în total, inclusiv istoricul peste bandă)  
+> **Data Generării:** 31 December 2026, 16:06  
+> **Univers Analizat:** 164,912 anunțuri istoric (47,517 active în banda 1.000–15.000 €, dintre care 47,517 văzute în ultimele 7 zile; 52,662 active în total, inclusiv istoricul peste bandă)  
 > **Platforme cu anunțuri în DB:** autovit, autouncle, cautimasina, willhaben, autoscout24, otomoto, plusauto, olx, bestauto, lajumate, carzz
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Bandă (1.000–15.000 €):** `47,018` (total active incl. peste bandă: 51,833)
-- **Total Înregistrări Istorice de Preț:** `171,974`
-- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,274`
-- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,654`
+- **Anunțuri Active în Bandă (1.000–15.000 €):** `47,517` (total active incl. peste bandă: 52,662)
+- **Total Înregistrări Istorice de Preț:** `172,810`
+- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,279`
+- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `926`
 
 ---
 
 ## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Toyota Yaris 111 CP / Preț OK](https://www.autouncle.ro/ro/d/6206615-second-hand-2019-toyota-yaris-111-cp) | 11,290 € | 16,993 € | **85/100** | +3,759 € | 28.4% |
-| [Skoda Fabia 80 CP / Scump](https://www.autouncle.ro/ro/d/6206614-second-hand-2023-skoda-fabia-80-cp) | 12,850 € | 19,202 € | **85/100** | +5,084 € | 36.0% |
-| [Volkswagen Polo 60 CP / Vehicul rar](https://www.autouncle.ro/ro/d/6206622-second-hand-2016-vw-polo-60-cp) | 6,800 € | 12,970 € | **82/100** | +3,662 € | 39.3% |
-| [Skoda Fabia Selection 95 CP / Preț OK](https://www.autouncle.ro/ro/d/6206573-second-hand-2025-skoda-fabia-selection-95-cp) | 13,900 € | 24,636 € | **82/100** | +9,468 € | 62.4% |
-| [Skoda Fabia Selection 95 CP / Preț OK](https://www.autouncle.ro/ro/d/6206569-second-hand-2025-skoda-fabia-selection-95-cp) | 13,900 € | 24,589 € | **82/100** | +9,421 € | 62.1% |
+| [Volkswagen Taigo 1.0 TSI LIFE SPURHALTE,PDC,…](https://www.autoscout24.com/offers/volkswagen-taigo-1-0-tsi-life-spurhalte-pdc-metallic-led-gasoline-grey-cat_ma74mo75946-088ff8c7-14b1-40d5-8859-105972dec0fc) | 13,480 € | 18,839 € | **79/100** | +3,566 € | 23.4% |
+| [Peugeot Partner Premium L1#Steuer#DAB#Navi#K…](https://www.autoscout24.com/offers/peugeot-partner-premium-l1-steuer-dab-navi-klima-pdc-1h-diesel-grey-cat_ma55mo14822-cc2b2593-ca21-445a-9338-fb9bf285eebd) | 10,990 € | 15,509 € | **78/100** | +2,455 € | 18.8% |
+| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-9ba8abc9-501f-479c-9f57-209e0a30379e) | 13,650 € | 18,071 € | **77/100** | +3,152 € | 21.1% |
+| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-ae2dd91f-7e3b-4be3-a373-509cd148a6dd) | 13,800 € | 18,071 € | **77/100** | +3,002 € | 19.9% |
+| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-e621f127-6434-428f-b25b-9b6d1fcad1cc) | 13,800 € | 18,071 € | **77/100** | +3,002 € | 19.9% |
+
+⚠️ **De verificat manual (ROI peste plafonul de sanity 25%** — probabil eroare de evaluare ML, nu chilipir):
+| Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
+|---|---|---|---|---|---|
+| [Dacia Sandero ///  —14000km—Automat](https://www.olx.ro/d/oferta/dacia-sandero-14000kmautomat-IDlar0v.html?search_reason=search%7Cpromoted) | 9,290 € | 13,797 € | **81/100** | +3,473 € | 33.6% |
+| [Mitsubishi Space Star 71 CP / Preț OK](https://www.autouncle.ro/ro/d/6206617-second-hand-2022-mitsubishi-space-star-71-cp) | 8,250 € | 12,146 € | **80/100** | +2,478 € | 25.6% |
+| [Fiat Panda 1.0 Mild Hybrid PDC,KLIMA,SPURHAL…](https://www.autoscout24.com/offers/fiat-panda-1-0-mild-hybrid-pdc-klima-spurhalte-dab-gasoline-white-cat_ma28mo1746-3bd9ef0a-689a-4454-971f-295cce3a6395) | 9,480 € | 16,357 € | **78/100** | +5,609 € | 52.2% |
+| [Volkswagen Caddy 2.0 (5-Si.) Conceptline Blu…](https://www.otomoto.pl/osobowe/oferta/volkswagen-caddy-ID6Injiv.html) | 5,856 € | 11,843 € | **74/100** | +2,737 € | 30.1% |
+| [Skoda octavia 2.0i VRS 200 cp 160000 km](https://www.olx.ro/d/oferta/skoda-octavia-2-0i-vrs-200-cp-160000-km-IDlacrr.html?search_reason=search%7Corganic) | 3,900 € | 8,000 € | **70/100** | +1,970 € | 32.7% |
 
 ---
 
@@ -30,14 +39,13 @@
 | [BMW Seria 5 535d Modern Line](https://www.otomoto.pl/osobowe/oferta/bmw-seria-5-ID6IiT65.html) | OTOMOTO | 17,051 € | 11,275 € | **-5,776 €** | -33.9% |
 | [Alfa Romeo Giulia](https://www.autovit.ro/autoturisme/anunt/alfa-romeo-giulia-ID7HM7kg.html) | AUTOVIT | 19,950 € | 14,500 € | **-5,450 €** | -27.3% |
 | [Volkswagen Passat 2.0 TDI DSG Highline](https://www.autovit.ro/autoturisme/anunt/volkswagen-passat-ver-2-0-tdi-dsg-highline-ID7HMMmo.html) | AUTOVIT | 16,500 € | 11,300 € | **-5,200 €** | -31.5% |
-| [Peugeot 3008](https://www.autovit.ro/autoturisme/anunt/peugeot-3008-ID7HNBKY.html) | AUTOVIT | 16,949 € | 11,950 € | **-4,999 €** | -29.5% |
 | [Skoda Octavia 2.0 TDI DSG Style](https://www.autovit.ro/autoturisme/anunt/skoda-octavia-ver-2-0-tdi-dsg-style-ID7HBFmJ.html) | AUTOVIT | 18,137 € | 13,189 € | **-4,948 €** | -27.3% |
+| [DS Automobiles DS 7 Crossback 1.5 Blu…](https://www.autovit.ro/autoturisme/anunt/ds-automobiles-dsa-ds7-crossback-ver-1-5-bluehdi-130-s-s-eat8-bastille-ID7HIiHA.html) | AUTOVIT | 17,800 € | 13,000 € | **-4,800 €** | -27.0% |
 
 ⚠️ **De verificat manual** (scădere >50% dintr-o dată — probabil eroare de extracție, nu chilipir):
 | Anunț | Platformă | Preț Vechi | Preț Nou | Ieftinire | Reducere % |
 |---|---|---|---|---|---|
 | [Seat Ibiza 2011 1.2diesel euro5](https://www.olx.ro/d/oferta/seat-ibiza-2011-1-2diesel-euro5-IDlayHl.html?search_reason=search%7Corganic) | OLX | 205,596 € | 2,056 € | **-203,540 €** | -99.0% |
-| [Vw Golf 7 R-line 4 Motion Posibilitat…](https://www.bestauto.ro/anunturi/auto-moto/masini-second-hand/vw/golf/anunt/vw-golf-7-r-line-4-motion-posibilitate-rate-garantie-transport-gratuit/0gh4gge1ghg37d07deh1f73620g20edi.html) | BESTAUTO | 9,500 € | 2,550 € | **-6,950 €** | -73.2% |
 | [Volkswagen Tiguan 1.4 TSI BlueMotion…](https://www.otomoto.pl/osobowe/oferta/volkswagen-tiguan-ID6Infy9.html) | OTOMOTO | 6,782 € | 3,153 € | **-3,628 €** | -53.5% |
 
 ---
@@ -64,14 +72,14 @@
 
 ---
 
-## 6. 🚢 Top Oportunități de Import (AT) -> România
+## 6. 🚢 Top Oportunități de Import (AT, DE) -> România
 *Preț extern în banda 1.000–15.000 €; prețul RO estimat poate depăși banda — e rezultatul arbitrajului.*
 | Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |
 |---|---|---|---|---|---|---|---|---|
-| **AT** | Skoda Kamiq 1,0 TSI Active | 14,950 € | 18,875 € | 845 € | **+3,080 €** | **+19.5%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-kamiq-1-0-tsi-active-1143152903/) |
 | **AT** | Skoda Kamiq 1,6 TDI Ambition | 14,490 € | 18,334 € | 845 € | **+2,999 €** | **+19.6%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-kamiq-1-6-tdi-ambition-1017807473/) |
 | **AT** | Seat Ibiza 1.0 TSI Style Edit… | 14,990 € | 18,755 € | 845 € | **+2,920 €** | **+18.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/seat-ibiza-1-0-tsi-style-edition-led-navi-assist-temp-1236356651/) |
 | **AT** | KIA Picanto 1,2 DPI ISG Silber | 14,290 € | 17,919 € | 845 € | **+2,784 €** | **+18.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/kia-picanto-1-2-dpi-isg-silber-1038652354/) |
+| **DE** | Opel Corsa GS-Line +Mirror-Sc… | 14,450 € | 18,129 € | 1,015 € | **+2,664 €** | **+17.2%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/opel-corsa-gs-line-+mirror-screen+led+kam+pdc+17-alu-gasoline-black-cat_ma54mo1918-369641e8-b9a3-4b82-84e6-45881755bde0) |
 | **AT** | Hyundai Kona 1,6 CRDi ALLRAD… | 12,790 € | 16,287 € | 845 € | **+2,652 €** | **+19.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/hyundai-kona-1-6-crdi-allrad-launch-1-dct-aut-1889100235/) |
 
 ---
@@ -83,27 +91,26 @@
 | Mobile.de (Germania) | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API… |
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
-| AutoUncle | ✅ OK | 2,500 | 180 | — | — |
-| Autovit | ✅ OK | 3,809 | 1,989 | — | — |
-| OLX | ✅ OK | 2,493 | 32 | — | — |
-| BestAuto | ⚠️ Parțial (blocat după progres) | 24 | 18 | — | http_403 |
-| Plus-Auto | ✅ OK | 451 | 449 | — | — |
-| CarZZ | ✅ OK | 28 | 23 | — | — |
-| Lajumate | ✅ OK | 1,821 | 14 | — | — |
-| AutoScout24 (Germania) | ✅ OK | 2,348 | 1,984 | — | — |
-| AutoScout24 (Austria) | ✅ OK | 2,331 | 586 | — | — |
-| Willhaben (Austria) | ✅ OK | 3,575 | 834 | — | — |
-| Otomoto (Polonia) | ✅ OK | 3,558 | 330 | — | — |
+| AutoUncle | ✅ OK | 200 | 0 | 15s | — |
+| Autovit | ✅ OK | 158 | 0 | 35s | — |
+| OLX | ✅ OK | 133 | 0 | 79s | — |
+| BestAuto | ⚠️ 0 rezultate | 0 | 0 | 49s | — |
+| Plus-Auto | ✅ OK | 104 | 0 | 21s | — |
+| CarZZ | ✅ OK | 34 | 0 | 20s | — |
+| Lajumate | ✅ OK | 38 | 0 | 8s | — |
+| AutoScout24 | ✅ OK | 199 | 143 | 27s | — |
+| Willhaben (Austria) | ✅ OK | 148 | 0 | 11s | — |
+| Otomoto (Polonia) | ✅ OK | 159 | 0 | 107s | — |
 
 ---
 
 ## 8. 📈 Evoluția Pieței (bandă 1.000–15.000 €)
 | Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |
 |---|---|---|---|---|---|
-| Acum | 2026-12-31 | 47,018 | — | 8,700 € | — |
-| Acum 3 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +23,966 (+104.0%) | 9,532 € | -8.7% |
+| Acum | 2026-12-31 | 47,517 | — | 8,700 € | — |
+| Acum 3 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +24,465 (+106.1%) | 9,532 € | -8.7% |
 
-Ultima zi (2026-12-31): 6,439 anunțuri noi, 2,653 cu scăderi de preț.
+Ultima zi (2026-12-31): 6,935 anunțuri noi, 2,660 cu scăderi de preț.
 
 *Agregatele noi sunt calculate doar pe banda de colectare; zilele înregistrate înainte de faza 7 includ și anunțuri peste bandă, deci prima comparație poate arăta un salt de definiție, nu de piață.*
 
@@ -112,17 +119,17 @@ Ultima zi (2026-12-31): 6,439 anunțuri noi, 2,653 cu scăderi de preț.
 ## 9. 🗂️ Acoperire Recensământ (filtru 1.000–15.000 €)
 | Platformă | Pagini parcurse | Anunțuri în filtru | În afara filtrului | Stare |
 |---|---|---|---|---|
-| AutoUncle | 100 | 2,500 | 0 | ✅ complet |
-| Autovit | 120 | 3,809 | 0 | ▶️ continuă de la pagina 481 |
-| OLX | 120 | 2,493 | 122 | ▶️ continuă de la pagina 241 |
-| BestAuto | 1 | 24 | 0 | ⛔ blocat: http_403 |
-| Plus-Auto | 120 | 451 | 1,948 | ▶️ continuă de la pagina 481 |
-| CarZZ | 4 | 28 | 6 | ✅ complet |
-| Lajumate | 82 | 1,821 | 429 | ✅ complet |
-| AutoScout24 (Germania) | 120 | 2,348 | 0 | ▶️ continuă de la pagina 121 |
 | AutoScout24 (Austria) | 120 | 2,331 | 0 | ▶️ continuă de la pagina 121 |
-| Willhaben (Austria) | 120 | 3,575 | 0 | ▶️ continuă de la pagina 481 |
-| Otomoto (Polonia) | 120 | 3,558 | 211 | ▶️ continuă de la pagina 173 |
+| AutoScout24 (Germania) | 120 | 2,348 | 0 | ▶️ continuă de la pagina 121 |
+| autouncle | 100 | 2,500 | 0 | ✅ complet |
+| autovit | 120 | 3,809 | 0 | ▶️ continuă de la pagina 481 |
+| bestauto | 1 | 24 | 0 | ▶️ continuă de la pagina 5 |
+| carzz | 4 | 28 | 0 | ✅ complet |
+| lajumate | 82 | 1,821 | 0 | ✅ complet |
+| olx | 120 | 2,493 | 0 | ▶️ continuă de la pagina 241 |
+| otomoto | 120 | 3,558 | 0 | ▶️ continuă de la pagina 173 |
+| plusauto | 120 | 451 | 0 | ▶️ continuă de la pagina 481 |
+| willhaben | 120 | 3,575 | 0 | ▶️ continuă de la pagina 481 |
 
 ---
 
