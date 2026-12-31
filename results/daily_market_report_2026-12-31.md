@@ -1,35 +1,35 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 31 December 2026, 16:06  
-> **Univers Analizat:** 164,912 anunțuri istoric (47,517 active în banda 1.000–15.000 €, dintre care 47,517 văzute în ultimele 7 zile; 52,662 active în total, inclusiv istoricul peste bandă)  
+> **Data Generării:** 31 December 2026, 21:56  
+> **Univers Analizat:** 165,587 anunțuri istoric (47,900 active în banda 1.000–15.000 €, dintre care 47,900 văzute în ultimele 7 zile; 53,338 active în total, inclusiv istoricul peste bandă)  
 > **Platforme cu anunțuri în DB:** autovit, autouncle, cautimasina, willhaben, autoscout24, otomoto, plusauto, olx, bestauto, lajumate, carzz
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Bandă (1.000–15.000 €):** `47,517` (total active incl. peste bandă: 52,662)
-- **Total Înregistrări Istorice de Preț:** `172,810`
-- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,279`
-- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `926`
+- **Anunțuri Active în Bandă (1.000–15.000 €):** `47,900` (total active incl. peste bandă: 53,338)
+- **Total Înregistrări Istorice de Preț:** `173,498`
+- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,288`
+- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `934`
 
 ---
 
 ## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Volkswagen Taigo 1.0 TSI LIFE SPURHALTE,PDC,…](https://www.autoscout24.com/offers/volkswagen-taigo-1-0-tsi-life-spurhalte-pdc-metallic-led-gasoline-grey-cat_ma74mo75946-088ff8c7-14b1-40d5-8859-105972dec0fc) | 13,480 € | 18,839 € | **79/100** | +3,566 € | 23.4% |
-| [Peugeot Partner Premium L1#Steuer#DAB#Navi#K…](https://www.autoscout24.com/offers/peugeot-partner-premium-l1-steuer-dab-navi-klima-pdc-1h-diesel-grey-cat_ma55mo14822-cc2b2593-ca21-445a-9338-fb9bf285eebd) | 10,990 € | 15,509 € | **78/100** | +2,455 € | 18.8% |
-| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-9ba8abc9-501f-479c-9f57-209e0a30379e) | 13,650 € | 18,071 € | **77/100** | +3,152 € | 21.1% |
-| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-ae2dd91f-7e3b-4be3-a373-509cd148a6dd) | 13,800 € | 18,071 € | **77/100** | +3,002 € | 19.9% |
-| [Skoda Fabia 1.0 Essence+VC+Smart-Link+LED+PD…](https://www.autoscout24.com/offers/skoda-fabia-1-0-essence+vc+smart-link+led+pdc+dab-gasoline-white-cat_ma65mo15878-e621f127-6434-428f-b25b-9b6d1fcad1cc) | 13,800 € | 18,071 € | **77/100** | +3,002 € | 19.9% |
+| [Peugeot RCZ 2012 1.6THP 210cp Euro 5 Manual…](https://www.olx.ro/d/oferta/peugeot-rcz-2012-1-6thp-210cp-euro-5-manual-12-luni-garantie-motor-cutie-transport-gratuit-la-domiciliu-distributie-ulei-schimbate-cu-factura-IDlb7Vg.html?search_reason=search%7Cpromoted) | 6,799 € | 10,684 € | **78/100** | +1,941 € | 22.2% |
+| [Opel Corsa F 1.2 Elegance LED*NAVI*SPUR*SHZ*…](https://www.autoscout24.com/offers/opel-corsa-f-1-2-elegance-led-navi-spur-shz-pdc-cam-lm-gasoline-red-cat_ma54mo1918-d6147717-9376-4447-96f9-21eb2abb20b6) | 11,190 € | 14,770 € | **75/100** | +2,312 € | 18.6% |
+| [Opel Corsa F 1.2 Elegance LED*NAVI*SPUR*SHZ*…](https://www.autoscout24.com/offers/opel-corsa-f-1-2-elegance-led-navi-spur-shz-pdc-cam-lm-gasoline-red-cat_ma54mo1918-ef7e933b-3b94-4896-b819-af481cd07ff0) | 11,190 € | 14,770 € | **75/100** | +2,312 € | 18.6% |
+| [Opel Corsa F 1.2 Elegance LED*NAVI*SPUR*SHZ*…](https://www.autoscout24.com/offers/opel-corsa-f-1-2-elegance-led-navi-spur-shz-pdc-cam-lm-gasoline-red-cat_ma54mo1918-bdc1377d-872b-47ad-a6cd-82b1d8761737) | 11,190 € | 14,770 € | **75/100** | +2,312 € | 18.6% |
+| [Opel Corsa F 1.2 Elegance LED*NAVI*SPUR*SHZ*…](https://www.autoscout24.com/offers/opel-corsa-f-1-2-elegance-led-navi-spur-shz-pdc-cam-lm-gasoline-red-cat_ma54mo1918-52610c4b-7cce-4ade-8266-737079629857) | 11,190 € | 14,770 € | **75/100** | +2,312 € | 18.6% |
 
 ⚠️ **De verificat manual (ROI peste plafonul de sanity 25%** — probabil eroare de evaluare ML, nu chilipir):
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Dacia Sandero ///  —14000km—Automat](https://www.olx.ro/d/oferta/dacia-sandero-14000kmautomat-IDlar0v.html?search_reason=search%7Cpromoted) | 9,290 € | 13,797 € | **81/100** | +3,473 € | 33.6% |
-| [Mitsubishi Space Star 71 CP / Preț OK](https://www.autouncle.ro/ro/d/6206617-second-hand-2022-mitsubishi-space-star-71-cp) | 8,250 € | 12,146 € | **80/100** | +2,478 € | 25.6% |
-| [Fiat Panda 1.0 Mild Hybrid PDC,KLIMA,SPURHAL…](https://www.autoscout24.com/offers/fiat-panda-1-0-mild-hybrid-pdc-klima-spurhalte-dab-gasoline-white-cat_ma28mo1746-3bd9ef0a-689a-4454-971f-295cce3a6395) | 9,480 € | 16,357 € | **78/100** | +5,609 € | 52.2% |
-| [Volkswagen Caddy 2.0 (5-Si.) Conceptline Blu…](https://www.otomoto.pl/osobowe/oferta/volkswagen-caddy-ID6Injiv.html) | 5,856 € | 11,843 € | **74/100** | +2,737 € | 30.1% |
-| [Skoda octavia 2.0i VRS 200 cp 160000 km](https://www.olx.ro/d/oferta/skoda-octavia-2-0i-vrs-200-cp-160000-km-IDlacrr.html?search_reason=search%7Corganic) | 3,900 € | 8,000 € | **70/100** | +1,970 € | 32.7% |
+| [Volkswagen Caddy 2.0 (5-Si.) Conceptline Blu…](https://www.otomoto.pl/osobowe/oferta/volkswagen-caddy-ID6Injiv.html) | 5,856 € | 11,715 € | **82/100** | +2,610 € | 28.7% |
+| [Opel Crossland 1.2 ENJOY LED*IntelliLink*SHZ…](https://www.autoscout24.com/offers/opel-crossland-1-2-enjoy-led-intellilink-shz-pdc-cam-gasoline-black-cat_ma54mo75650-c8014aee-bfe7-4f14-bac1-437e1ccb0d4f) | 11,770 € | 17,043 € | **80/100** | +4,005 € | 30.7% |
+| [Opel Crossland 1.2 ENJOY LED*IntelliLink*SHZ…](https://www.autoscout24.com/offers/opel-crossland-1-2-enjoy-led-intellilink-shz-pdc-cam-gasoline-black-cat_ma54mo75650-598007a8-9980-4752-a2aa-099382f8b033) | 11,770 € | 17,043 € | **80/100** | +4,005 € | 30.7% |
+| [Ford Transit Custom 280 TDCi L1H1 COC KLIMA…](https://www.autoscout24.com/offers/ford-transit-custom-280-tdci-l1h1-coc-klima-tempomat-diesel-yellow-cat_ma29-e17adbdd-ebfe-4635-ad9c-ac64d4fd85cd) | 5,831 € | 14,942 € | **70/100** | +7,047 € | 89.3% |
+| [Renault Twingo 1.0 Limited](https://www.autoscout24.com/offers/renault-twingo-1-0-limited-gasoline-cat_ma60mo1979-3d717d79-7559-4220-af65-697da50f3589) | 2,600 € | 7,105 € | **70/100** | +2,375 € | 50.2% |
 
 ---
 
@@ -77,10 +77,10 @@
 | Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |
 |---|---|---|---|---|---|---|---|---|
 | **AT** | Skoda Kamiq 1,6 TDI Ambition | 14,490 € | 18,334 € | 845 € | **+2,999 €** | **+19.6%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-kamiq-1-6-tdi-ambition-1017807473/) |
-| **AT** | Seat Ibiza 1.0 TSI Style Edit… | 14,990 € | 18,755 € | 845 € | **+2,920 €** | **+18.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/seat-ibiza-1-0-tsi-style-edition-led-navi-assist-temp-1236356651/) |
 | **AT** | KIA Picanto 1,2 DPI ISG Silber | 14,290 € | 17,919 € | 845 € | **+2,784 €** | **+18.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/kia-picanto-1-2-dpi-isg-silber-1038652354/) |
 | **DE** | Opel Corsa GS-Line +Mirror-Sc… | 14,450 € | 18,129 € | 1,015 € | **+2,664 €** | **+17.2%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/opel-corsa-gs-line-+mirror-screen+led+kam+pdc+17-alu-gasoline-black-cat_ma54mo1918-369641e8-b9a3-4b82-84e6-45881755bde0) |
-| **AT** | Hyundai Kona 1,6 CRDi ALLRAD… | 12,790 € | 16,287 € | 845 € | **+2,652 €** | **+19.4%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/hyundai-kona-1-6-crdi-allrad-launch-1-dct-aut-1889100235/) |
+| **AT** | Seat Leon 1.6 TDI Style ST-Sp… | 11,990 € | 15,373 € | 845 € | **+2,538 €** | **+19.8%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/seat-leon-1-6-tdi-style-st-sport-service-gepflegt-1142245793/) |
+| **AT** | Volkswagen Tiguan 2,0 TDI SCR | 13,999 € | 17,202 € | 845 € | **+2,358 €** | **+15.9%** | model ML | [Vezi Oferta](https://www.autoscout24.com/offers/volkswagen-tiguan-2-0-tdi-scr-diesel-white-cat_ma74mo19063-4d852971-e857-47c1-bde6-604ce966e1e6) |
 
 ---
 
@@ -91,26 +91,26 @@
 | Mobile.de (Germania) | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API… |
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
-| AutoUncle | ✅ OK | 200 | 0 | 15s | — |
-| Autovit | ✅ OK | 158 | 0 | 35s | — |
-| OLX | ✅ OK | 133 | 0 | 79s | — |
-| BestAuto | ⚠️ 0 rezultate | 0 | 0 | 49s | — |
-| Plus-Auto | ✅ OK | 104 | 0 | 21s | — |
-| CarZZ | ✅ OK | 34 | 0 | 20s | — |
-| Lajumate | ✅ OK | 38 | 0 | 8s | — |
-| AutoScout24 | ✅ OK | 199 | 143 | 27s | — |
-| Willhaben (Austria) | ✅ OK | 148 | 0 | 11s | — |
-| Otomoto (Polonia) | ✅ OK | 159 | 0 | 107s | — |
+| AutoUncle | ⚠️ 0 rezultate | 0 | 0 | 1s | — |
+| Autovit | ✅ OK | 160 | 0 | 23s | — |
+| OLX | ✅ OK | 166 | 0 | 32s | — |
+| BestAuto | ⚠️ 0 rezultate | 0 | 0 | 47s | — |
+| Plus-Auto | ✅ OK | 104 | 0 | 20s | — |
+| CarZZ | ✅ OK | 33 | 0 | 19s | — |
+| Lajumate | ✅ OK | 31 | 0 | 4s | — |
+| AutoScout24 | ✅ OK | 199 | 143 | 29s | — |
+| Willhaben (Austria) | ✅ OK | 149 | 0 | 12s | — |
+| Otomoto (Polonia) | ✅ OK | 159 | 0 | 176s | — |
 
 ---
 
 ## 8. 📈 Evoluția Pieței (bandă 1.000–15.000 €)
 | Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |
 |---|---|---|---|---|---|
-| Acum | 2026-12-31 | 47,517 | — | 8,700 € | — |
-| Acum 3 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +24,465 (+106.1%) | 9,532 € | -8.7% |
+| Acum | 2026-12-31 | 47,900 | — | 8,690 € | — |
+| Acum 3 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +24,848 (+107.8%) | 9,532 € | -8.8% |
 
-Ultima zi (2026-12-31): 6,935 anunțuri noi, 2,660 cu scăderi de preț.
+Ultima zi (2026-12-31): 7,316 anunțuri noi, 2,670 cu scăderi de preț.
 
 *Agregatele noi sunt calculate doar pe banda de colectare; zilele înregistrate înainte de faza 7 includ și anunțuri peste bandă, deci prima comparație poate arăta un salt de definiție, nu de piață.*
 
