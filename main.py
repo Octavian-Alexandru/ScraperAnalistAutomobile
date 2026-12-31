@@ -223,7 +223,11 @@ def infer_fuel_type(row):
     if re.search(r'\b(tsi|tfsi|fsi|tce|ecoboost|puretech|vti|mpi|gdi|tgdi|vtec|vvti|benzina|\d{3}i)\b', text):
         return 'Benzina'
 
-    return 'Diesel'
+    # Faza 10: necunoscutul rămâne necunoscut. Implicitul vechi „Diesel"
+    # evalua mașini mici pe benzină (AutoUncle, fără combustibil extras)
+    # ca dieseluri, umflând valoarea ML. OneHotEncoder(handle_unknown=
+    # 'ignore') tratează categoria nouă în siguranță la inferență.
+    return 'Necunoscut'
 
 
 def infer_engine_size(row):
@@ -243,7 +247,42 @@ def infer_engine_size(row):
         if 0.8 <= val <= 6.5:
             return val
 
+    # Faza 10: platformele care dau puterea, nu cilindreea (AutoUncle:
+    # „Fabia Selection 95 CP"), primeau NaN, umplut apoi cu 2.0 litri
+    # implicit la evaluare — o Fabia 1.0 TSI era evaluată ca 2.0 și
+    # ajungea la ROI 62% în topul de arbitraj (raport 31.12.2026).
+    # Estimăm cilindreea din putere, pe benzi conservatoare (mai degrabă
+    # sub decât peste: supraevaluarea e eroarea scumpă aici).
+    m_power = re.search(r'\b(\d{2,3})\s*(cp|hp|kw|cai)\b', text)
+    if m_power:
+        power_cp = int(m_power.group(1))
+        if m_power.group(2) == 'kw':
+            power_cp = round(power_cp * 1.36)
+        for max_cp, liters in (
+            (95, 1.0), (110, 1.4), (130, 1.5), (160, 1.8),
+            (200, 2.0), (260, 2.5), (340, 3.0),
+        ):
+            if power_cp <= max_cp:
+                return liters
+        return 3.0
+
     return np.nan
+
+
+def fill_engine_size(df):
+    """Umple cilindreea lipsă cu mediana pe (Brand, Model), apoi pe Brand,
+    apoi mediana globală — aceeași logică ca la antrenare. Faza 10: fără
+    implicitul 2.0 litri, care supraevalua mașinile mici fără cilindree
+    extrasă. Dacă nu există nicio valoare cunoscută în lot, rămâne NaN
+    (candidatul e exclus de masca de validitate, nu evaluat inventat)."""
+    df = df.copy()
+    if 'Brand' in df.columns and 'Model' in df.columns:
+        df['engine_size'] = df['engine_size'].fillna(
+            df.groupby(['Brand', 'Model'])['engine_size'].transform('median'))
+        df['engine_size'] = df['engine_size'].fillna(
+            df.groupby('Brand')['engine_size'].transform('median'))
+    df['engine_size'] = df['engine_size'].fillna(df['engine_size'].median())
+    return df
 
 
 def load_raw_data() -> pd.DataFrame:

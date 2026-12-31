@@ -196,7 +196,10 @@ def send_arbitrage_alerts(
     print(f"    [*] Evaluam {len(new_cars)} masini noi inserate astazi pentru oportunitati de arbitraj...")
 
     try:
-        from main import parse_car_title, infer_fuel_type, infer_engine_size
+        from main import (
+            parse_car_title, infer_fuel_type, infer_engine_size,
+            fill_engine_size,
+        )
         from ml_engine_upgrade import apply_advanced_features
         from deal_scorer import compute_deal_score
     except ImportError as e:
@@ -207,7 +210,10 @@ def send_arbitrage_alerts(
     new_cars[['Brand', 'Model', 'Trim']] = new_cars['title'].apply(parse_car_title)
     new_cars['Trim'] = new_cars['Trim'].fillna('Standard')
     new_cars['fuel_type'] = new_cars.apply(infer_fuel_type, axis=1)
-    new_cars['engine_size'] = pd.to_numeric(new_cars.apply(infer_engine_size, axis=1), errors='coerce').fillna(2.0)
+    # Faza 10: fără implicitul 2.0 litri (supraevaluare AutoUncle);
+    # mediana pe model/marcă, ca la antrenare.
+    new_cars['engine_size'] = pd.to_numeric(new_cars.apply(infer_engine_size, axis=1), errors='coerce')
+    new_cars = fill_engine_size(new_cars)
     new_cars['year'] = pd.to_numeric(new_cars['year'], errors='coerce')
     new_cars['mileage_km'] = pd.to_numeric(new_cars['mileage_km'], errors='coerce')
     new_cars['price_eur'] = pd.to_numeric(new_cars['price_eur'], errors='coerce')
@@ -240,6 +246,7 @@ def send_arbitrage_alerts(
     mask_valid = (
         new_cars['Brand'].notna() &
         new_cars['Model'].notna() &
+        new_cars['engine_size'].notna() &
         new_cars['year'].notna() &
         (new_cars['year'] >= 2010) &
         (new_cars['year'] <= 2026) &
@@ -326,6 +333,18 @@ def send_arbitrage_alerts(
         enhanced_deals.append(r_dict)
 
     df_enhanced = pd.DataFrame(enhanced_deals).sort_values(by='deal_score', ascending=False)
+
+    # Faza 10: plafon de sanity ROI ca la import/raport — peste 25%
+    # „chilipirul" e aproape sigur eroare de evaluare, nu se alertează.
+    from market_reporter import ARBITRAGE_SANITY_MAX_ROI_PCT
+    manual_review = df_enhanced[df_enhanced['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT]
+    if not manual_review.empty:
+        print(f"    [⚠️] {len(manual_review)} oportunități cu ROI peste plafonul de sanity "
+              f"({ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%) — de verificat manual, fără alertă.")
+    df_enhanced = df_enhanced[df_enhanced['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT]
+    if df_enhanced.empty:
+        print("    Nicio oportunitate credibilă sub plafonul de sanity ROI.")
+        return
 
     print(f"\n[🔥] S-AU DETECTAT {len(df_enhanced)} OPORTUNITATI NOI DE ARBITRAJ (Clasate dupa Deal Score):")
     print("-" * 95)

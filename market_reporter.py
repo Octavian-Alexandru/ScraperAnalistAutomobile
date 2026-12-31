@@ -56,6 +56,62 @@ def previous_report_gap_days(output_dir: str, today: datetime.date = None):
     return (today - max(dates)).days
 
 
+# Faza 10: același plafon de sanity ca la import
+# (cross_border_arbitrage.SANITY_MAX_ROI_PCT). Peste el, „profitul" e
+# aproape sigur o eroare de evaluare (raport 31.12.2026: Fabia 2025
+# ROI 62% din cilindree implicită 2.0), nu arbitraj — merge la
+# verificare manuală, nu în Top 5.
+ARBITRAGE_SANITY_MAX_ROI_PCT = 25.0
+# Eșantionul de evaluare: mai mare decât vechiul head(50) și stratificat
+# pe sursă, ca o platformă revenită din blocaj (AutoUncle, 31.12.2026)
+# să nu monopolizeze topul doar pentru că anunțurile ei sunt cele mai noi.
+ARBITRAGE_EVAL_SAMPLE = 300
+ARBITRAGE_EVAL_MIN_PER_SOURCE = 20
+
+
+def stratified_eval_sample(new_cars, total=ARBITRAGE_EVAL_SAMPLE,
+                           min_per_source=ARBITRAGE_EVAL_MIN_PER_SOURCE):
+    """Eșantion de evaluare stratificat pe sursă, păstrând ordinea
+    first_seen DESC din intrare: fiecare sursă primește întâi până la
+    min_per_source locuri, restul se completează în ordinea globală."""
+    if new_cars is None or len(new_cars) <= total:
+        return new_cars.copy() if new_cars is not None else new_cars
+    if 'source' not in new_cars.columns:
+        return new_cars.head(total).copy()
+    picked_idx = []
+    picked = set()
+    for _, group in new_cars.groupby('source', sort=False):
+        for idx in group.index[:min_per_source]:
+            if len(picked_idx) >= total:
+                break
+            picked_idx.append(idx)
+            picked.add(idx)
+    for idx in new_cars.index:
+        if len(picked_idx) >= total:
+            break
+        if idx not in picked:
+            picked_idx.append(idx)
+            picked.add(idx)
+    # Înapoi în ordinea inițială (cele mai noi întâi).
+    order = {idx: pos for pos, idx in enumerate(new_cars.index)}
+    picked_idx.sort(key=lambda idx: order[idx])
+    return new_cars.loc[picked_idx].copy()
+
+
+def split_arbitrage_deals(deals, limit=5):
+    """Împarte oportunitățile în (top credibil, de verificat manual):
+    profit net pozitiv, ROI peste plafonul de sanity -> manual review."""
+    profitable = sorted(
+        [d for d in deals if d['net_profit'] > 0],
+        key=lambda x: x['deal_score'], reverse=True,
+    )
+    credible = [d for d in profitable
+                if d['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT][:limit]
+    manual = [d for d in profitable
+              if d['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT][:limit]
+    return credible, manual
+
+
 _HEALTH_STATUS_LABELS = {
     "ok": "✅ OK",
     "zero_results": "⚠️ 0 rezultate",
@@ -339,18 +395,25 @@ def generate_daily_market_report(
                 ml_model = payload['model']
                 features = payload.get('features', ['Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type', 'engine_size'])
 
-                from main import parse_car_title, infer_fuel_type, infer_engine_size
-                df_eval = new_cars.copy().head(50)
+                from main import (
+                    parse_car_title, infer_fuel_type, infer_engine_size,
+                    fill_engine_size,
+                )
+                df_eval = stratified_eval_sample(new_cars)
                 df_eval[['Brand', 'Model', 'Trim']] = df_eval['title'].apply(parse_car_title)
                 df_eval['Trim'] = df_eval['Trim'].fillna('Standard')
                 df_eval['fuel_type'] = df_eval.apply(infer_fuel_type, axis=1)
-                df_eval['engine_size'] = df_eval.apply(infer_engine_size, axis=1).fillna(2.0)
+                # Faza 10: fără implicitul 2.0 litri (supraevaluare
+                # AutoUncle); mediana pe model/marcă, ca la antrenare.
+                df_eval['engine_size'] = df_eval.apply(infer_engine_size, axis=1)
+                df_eval = fill_engine_size(df_eval)
 
                 from collection_config import band_bounds
 
                 price_min, price_max = band_bounds()
                 valid_mask = (
                     df_eval['Brand'].notna() & df_eval['Model'].notna() &
+                    df_eval['engine_size'].notna() &
                     df_eval['year'].notna() & (df_eval['year'] >= 2010) &
                     df_eval['mileage_km'].notna() & (df_eval['mileage_km'] >= 100) &
                     df_eval['price_eur'].notna() &
@@ -384,10 +447,7 @@ def generate_daily_market_report(
             except Exception as e:
                 print(f"[!] Eroare la evaluarea arbitrajului pentru raport: {e}")
 
-    arbitrage_deals = sorted(
-        [d for d in arbitrage_deals if d['net_profit'] > 0],
-        key=lambda x: x['deal_score'], reverse=True,
-    )[:5]
+    arbitrage_deals, arbitrage_manual = split_arbitrage_deals(arbitrage_deals)
 
     # CONSTRUIRE RAPORT MARKDOWN
     md_lines = [
@@ -435,6 +495,20 @@ def generate_daily_market_report(
             "printre anunțurile noi din bandă evaluate azi (sau modelul ML "
             "nu e disponibil).*"
         )
+
+    if arbitrage_manual:
+        md_lines.append(
+            f"\n⚠️ **De verificat manual (ROI peste plafonul de sanity "
+            f"{ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%** — probabil eroare de "
+            "evaluare ML, nu chilipir):"
+        )
+        md_lines.append("| Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |")
+        md_lines.append("|---|---|---|---|---|---|")
+        for d in arbitrage_manual:
+            link = md_link(d['title'], d.get('url'))
+            md_lines.append(
+                f"| {link} | {d['price']:,.0f} € | {d['pred_price']:,.0f} € | **{d['deal_score']}/100** | +{d['net_profit']:,.0f} € | {d['roi_pct']}% |"
+            )
 
     md_lines.append("\n---\n")
     md_lines.append(f"## 3. 🔻 Top Scăderi Majore de Preț (Recente, preț nou în banda {band_label()})")
