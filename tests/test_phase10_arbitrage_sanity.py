@@ -96,6 +96,18 @@ class TestSanitySplit:
             [_deal("Golf", ARBITRAGE_SANITY_MAX_ROI_PCT)])
         assert len(credible) == 1 and manual == []
 
+    def test_same_car_republished_takes_one_slot(self):
+        # Raport 31.12.2026 seara: același Opel Corsa F 11.190 € de
+        # 4 ori în Top 5 (URL-uri diferite, același dealer).
+        corsa = _deal("Opel Corsa F 1.2 Elegance", 18.6, score=75)
+        corsa["price"] = 11190
+        dupes = [dict(corsa, url=f"https://example.test/{i}")
+                 for i in range(4)]
+        other = _deal("Peugeot RCZ 2012", 22.2, score=78)
+        credible, _ = split_arbitrage_deals(dupes + [other])
+        assert [d["title"] for d in credible] == [
+            "Peugeot RCZ 2012", "Opel Corsa F 1.2 Elegance"]
+
     def test_negative_profit_excluded_everywhere(self):
         credible, manual = split_arbitrage_deals(
             [_deal("Golf", 10.0, profit=-100)])

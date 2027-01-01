@@ -100,11 +100,26 @@ def stratified_eval_sample(new_cars, total=ARBITRAGE_EVAL_SAMPLE,
 
 def split_arbitrage_deals(deals, limit=5):
     """Împarte oportunitățile în (top credibil, de verificat manual):
-    profit net pozitiv, ROI peste plafonul de sanity -> manual review."""
+    profit net pozitiv, ROI peste plafonul de sanity -> manual review.
+
+    Deduplicare pe (titlu, preț): dealerii republică aceeași mașină sub
+    URL-uri diferite (raport 31.12.2026 seara: același Opel Corsa F
+    11.190 € de 4 ori în Top 5, Opel Crossland de 2 ori la manual) —
+    un singur loc per mașină, cel cu scorul cel mai mare."""
     profitable = sorted(
         [d for d in deals if d['net_profit'] > 0],
         key=lambda x: x['deal_score'], reverse=True,
     )
+    seen = set()
+    deduped = []
+    for d in profitable:
+        key = (str(d.get('title', '')).strip().lower(),
+               round(float(d.get('price') or 0)))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(d)
+    profitable = deduped
     credible = [d for d in profitable
                 if d['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT][:limit]
     manual = [d for d in profitable
