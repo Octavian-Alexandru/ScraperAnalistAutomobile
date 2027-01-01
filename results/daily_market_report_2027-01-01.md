@@ -1,35 +1,35 @@
 # 📊 RAPORT ZILNIC DE PIAȚĂ AUTO (Market Intelligence)
-> **Data Generării:** 01 January 2027, 10:05  
-> **Univers Analizat:** 169,980 anunțuri istoric (52,405 active în banda 1.000–15.000 €, dintre care 52,405 văzute în ultimele 7 zile; 57,843 active în total, inclusiv istoricul peste bandă)  
+> **Data Generării:** 01 January 2027, 16:29  
+> **Univers Analizat:** 170,676 anunțuri istoric (52,892 active în banda 1.000–15.000 €, dintre care 52,892 văzute în ultimele 7 zile; 58,550 active în total, inclusiv istoricul peste bandă)  
 > **Platforme cu anunțuri în DB:** autouncle, autovit, cautimasina, willhaben, autoscout24, otomoto, plusauto, olx, bestauto, lajumate, carzz
 
 ---
 
 ## 1. 📈 Tablou de Bord Global (Sinteză)
-- **Anunțuri Active în Bandă (1.000–15.000 €):** `52,405` (total active incl. peste bandă: 57,843)
-- **Total Înregistrări Istorice de Preț:** `178,226`
-- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,541`
-- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `1,075`
+- **Anunțuri Active în Bandă (1.000–15.000 €):** `52,892` (total active incl. peste bandă: 58,550)
+- **Total Înregistrări Istorice de Preț:** `178,944`
+- **Mașini cu Ieftiniri Înregistrate (în bandă):** `6,558`
+- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `801`
 
 ---
 
 ## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Citroën C3 Aircross 110 CP / Puțin scump](https://www.autouncle.ro/ro/d/6207801-second-hand-2022-citroen-c3-aircross-110-cp) | 9,500 € | 13,484 € | **83/100** | +2,361 € | 21.2% |
-| [Volkswagen Jetta 150 CP / Puțin scump](https://www.autouncle.ro/ro/d/6207829-second-hand-2019-vw-jetta-150-cp) | 11,000 € | 15,459 € | **76/100** | +1,952 € | 14.5% |
-| [Renault Mégane III Initiale Paris 132 CP / P…](https://www.autouncle.ro/ro/d/6207852-second-hand-2013-renault-megane-iii-initiale-paris-132-cp) | 4,500 € | 7,959 € | **73/100** | +1,329 € | 20.0% |
-| [Nissan Qashqai Tekna 115 CP / Preț bun](https://www.autouncle.ro/ro/d/6207827-second-hand-2019-nissan-qashqai-tekna-115-cp) | 9,250 € | 13,069 € | **72/100** | +1,689 € | 14.8% |
-| [Ford Ecosport Titanium 125 CP / Preț OK](https://www.autouncle.ro/ro/d/6207891-second-hand-2018-ford-ecosport-titanium-125-cp) | 6,990 € | 10,322 € | **71/100** | +1,388 € | 15.5% |
+| [Renault Trafic 50x auf Lager L2H1 Maxi Lang…](https://www.autoscout24.com/offers/renault-trafic-50x-auf-lager-l2h1-maxi-lang-2xschiebtuere-diesel-yellow-cat_ma60mo2096-61396aae-8d6b-452b-b6eb-f51696cfb4fb) | 9,389 € | 13,746 € | **80/100** | +2,293 € | 20.0% |
+| [Opel Insignia B Sports Tourer Elegance, 1Hd,…](https://www.autoscout24.com/offers/opel-insignia-b-sports-tourer-elegance-1hd-tuev-neu-diesel-black-cat_ma54mo19101-64c4bb6c-7cdc-4598-9902-556dbc9784ee) | 12,750 € | 17,719 € | **78/100** | +3,039 € | 20.7% |
+| [Mercedes-Benz Sprinter 311 CDi Klima/Maxi/in…](https://www.autoscout24.com/offers/mercedes-benz-sprinter-311-cdi-klima-maxi-inkl-mwst-diesel-white-cat_ma47mo15943-19784915-5fc5-4860-947c-86a601de34bc) | 8,890 € | 15,500 € | **72/100** | +1,938 € | 14.3% |
+| [Ford Fiesta Cool & Connect 1,1 Start/Stop](https://www.autoscout24.com/offers/ford-fiesta-cool-connect-1-1-start-stop-gasoline-cat_ma29mo1758-04422b4c-d0a6-4110-bef6-de88a11370e7) | 6,990 € | 10,690 € | **72/100** | +1,756 € | 19.7% |
+| [Volkswagen Golf](https://plus-auto.ro/anunt/volkswagen-golf-354302/) | 11,490 € | 15,711 € | **70/100** | +1,896 € | 13.7% |
 
 ⚠️ **De verificat manual (ROI peste plafonul de sanity 25%** — probabil eroare de evaluare ML, nu chilipir):
 | Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |
 |---|---|---|---|---|---|
-| [Seat Arona 1.5 TSI OPF DSG FR](https://www.otomoto.pl/osobowe/oferta/seat-arona-ID6ImTEY.html) | 12,806 € | 18,017 € | **83/100** | +3,942 € | 28.0% |
-| [Nissan Micra 1,0 IG-T 100 N-Way](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/nissan-micra-1-0-ig-t-100-n-way-1228492490/) | 8,300 € | 13,702 € | **82/100** | +3,458 € | 33.8% |
-| [Citroën C1](https://www.otomoto.pl/osobowe/oferta/citroen-c1-ID6IlJt7.html) | 5,154 € | 10,273 € | **82/100** | +3,176 € | 44.7% |
-| [Renault Megane TCe 140 EDC GPF Intens](https://www.autovit.ro/autoturisme/anunt/renault-megane-ver-tce-140-edc-gpf-intens-ID7HQYBY.html) | 6,950 € | 13,807 € | **81/100** | +4,913 € | 55.2% |
-| [Dacia Logan 110 CP / Super preț](https://www.autouncle.ro/ro/d/6208010-second-hand-2020-dacia-logan-110-cp) | 4,290 € | 7,149 € | **74/100** | +1,494 € | 26.4% |
+| [Seat Arona 1.5 TSI OPF DSG FR](https://www.otomoto.pl/osobowe/oferta/seat-arona-ID6ImTEY.html) | 12,806 € | 18,665 € | **84/100** | +4,590 € | 32.6% |
+| [Citroën C4 Space Tourer](https://www.autovit.ro/autoturisme/anunt/citroen-c4-space-tourer-ID7HQSIP.html) | 7,600 € | 12,647 € | **82/100** | +2,917 € | 30.0% |
+| [Nissan Micra 1,0 IG-T 100 N-Way](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/nissan-micra-1-0-ig-t-100-n-way-1228492490/) | 8,300 € | 15,297 € | **82/100** | +5,053 € | 49.3% |
+| [Citroën C1](https://www.otomoto.pl/osobowe/oferta/citroen-c1-ID6IlJt7.html) | 5,154 € | 9,681 € | **82/100** | +2,583 € | 36.4% |
+| [Renault Megane TCe 140 EDC GPF Intens](https://www.autovit.ro/autoturisme/anunt/renault-megane-ver-tce-140-edc-gpf-intens-ID7HQYBY.html) | 6,950 € | 12,966 € | **81/100** | +4,072 € | 45.8% |
 
 ---
 
@@ -56,8 +56,8 @@
 | Hyundai | Tucson | 2014-2017 | **9 zile** | 22 | Lichid | 79/100 |
 | Citroën | C4 | 2014-2017 | **9 zile** | 13 | Lichid | 73/100 |
 | Opel | Corsa | 2014-2017 | **9 zile** | 11 | Lichid | 71/100 |
-| Mercedes-Benz | Clasa C | 2014-2017 | **52 zile** | 14 | Greu Vandabil | 47/100 |
 | Volkswagen | Passat | 2014-2017 | **56 zile** | 49 | Greu Vandabil | 46/100 |
+| Škoda | Octavia | 2018-2021 | **56 zile** | 36 | Greu Vandabil | 45/100 |
 
 ---
 
@@ -77,10 +77,10 @@
 | Țară | Model | Preț Extern | Piață România | Cost Import | Profit NET | ROI % | Bază preț RO | Link |
 |---|---|---|---|---|---|---|---|---|
 | **AT** | BMW 2er-Reihe Active Tourer | 14,900 € | 18,894 € | 845 € | **+3,149 €** | **+20.0%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/bmw-2er-reihe-active-tourer-1637040864/) |
-| **AT** | Skoda Kamiq Ambition TSI Aut.… | 14,990 € | 18,871 € | 845 € | **+3,036 €** | **+19.2%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-kamiq-ambition-tsi-aut-8-fach-led-kessy-sitzhz-2029602408/) |
 | **AT** | Fiat 500C 1,0 Firefly Dolcevi… | 13,889 € | 17,628 € | 845 € | **+2,894 €** | **+19.6%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/fiat-500c-1-0-firefly-dolcevita-1-besitz-wenig-km-1312341020/) |
 | **AT** | Aixam City Pack *ALU; PROMPT* | 14,950 € | 18,595 € | 845 € | **+2,800 €** | **+17.7%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/aixam-city-pack-alu-prompt-1270291417/) |
 | **AT** | Suzuki Swift 1,2 Hybrid Shine | 14,900 € | 18,540 € | 845 € | **+2,795 €** | **+17.8%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/suzuki-swift-1-2-hybrid-shine-1162002844/) |
+| **AT** | Skoda Fabia 1.0 TSI Active *S… | 12,870 € | 16,395 € | 845 € | **+2,680 €** | **+19.5%** | model ML | [Vezi Oferta](https://www.willhaben.at/iad/gebrauchtwagen/d/auto/skoda-fabia-1-0-tsi-active-sitzheizung-klima-1245344896/) |
 
 ---
 
@@ -91,27 +91,26 @@
 | Mobile.de (Germania) | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Access denied (27.12.2026); necesar API… |
 | Publi24 | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: HTTP 403 Cloudflare captcha (27.12.2026) |
 | Tiriac Auto | ⏸️ Dezactivat | 0 | 0 | — | Anti-bot: challenge JS pe tiriacauto.ro (27.12.2026) |
-| AutoUncle | ✅ OK | 2,500 | 1,226 | — | — |
-| Autovit | ✅ OK | 1,348 | 703 | — | — |
-| OLX | ✅ OK | 2,320 | 26 | — | — |
-| BestAuto | ⚠️ Parțial (blocat după progres) | 24 | 13 | — | http_403 |
-| Plus-Auto | ✅ OK | 505 | 468 | — | — |
-| CarZZ | ✅ OK | 28 | 22 | — | — |
-| Lajumate | ✅ OK | 1,779 | 7 | — | — |
-| AutoScout24 (Germania) | ✅ OK | 1,598 | 128 | — | — |
-| AutoScout24 (Austria) | ✅ OK | 1,600 | 67 | — | — |
-| Willhaben (Austria) | ✅ OK | 3,504 | 900 | — | — |
-| Otomoto (Polonia) | ✅ OK | 1,113 | 833 | — | — |
+| AutoUncle | ✅ OK | 142 | 0 | 12s | — |
+| Autovit | ✅ OK | 159 | 0 | 32s | — |
+| OLX | ✅ OK | 148 | 0 | 78s | — |
+| BestAuto | ⚠️ 0 rezultate | 0 | 0 | 47s | — |
+| Plus-Auto | ✅ OK | 44 | 0 | 8s | — |
+| CarZZ | ✅ OK | 33 | 0 | 23s | — |
+| Lajumate | ✅ OK | 43 | 0 | 8s | — |
+| AutoScout24 | ✅ OK | 186 | 159 | 29s | — |
+| Willhaben (Austria) | ✅ OK | 145 | 0 | 11s | — |
+| Otomoto (Polonia) | ✅ OK | 159 | 0 | 112s | — |
 
 ---
 
 ## 8. 📈 Evoluția Pieței (bandă 1.000–15.000 €)
 | Moment | Data | Anunțuri active | Variație active | Preț median | Variație mediană |
 |---|---|---|---|---|---|
-| Acum | 2027-01-01 | 52,405 | — | 8,690 € | — |
-| Acum 4 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +29,353 (+127.3%) | 9,532 € | -8.8% |
+| Acum | 2027-01-01 | 52,892 | — | 8,600 € | — |
+| Acum 4 zile (cea mai veche disponibilă) | 2026-12-28 | 23,052 | +29,840 (+129.4%) | 9,532 € | -9.8% |
 
-Ultima zi (2027-01-01): 4,393 anunțuri noi, 266 cu scăderi de preț.
+Ultima zi (2027-01-01): 4,869 anunțuri noi, 287 cu scăderi de preț.
 
 *Agregatele noi sunt calculate doar pe banda de colectare; zilele înregistrate înainte de faza 7 includ și anunțuri peste bandă, deci prima comparație poate arăta un salt de definiție, nu de piață.*
 
@@ -120,17 +119,17 @@ Ultima zi (2027-01-01): 4,393 anunțuri noi, 266 cu scăderi de preț.
 ## 9. 🗂️ Acoperire Recensământ (filtru 1.000–15.000 €)
 | Platformă | Pagini parcurse | Anunțuri în filtru | În afara filtrului | Stare |
 |---|---|---|---|---|
-| AutoUncle | 100 | 2,500 | 0 | ✅ complet |
-| Autovit | 44 | 1,348 | 0 | ✅ complet |
-| OLX | 120 | 2,320 | 121 | ▶️ continuă de la pagina 361 |
-| BestAuto | 1 | 24 | 0 | ⛔ blocat: http_403 |
-| Plus-Auto | 120 | 505 | 1,895 | ▶️ continuă de la pagina 601 |
-| CarZZ | 3 | 28 | 5 | ✅ complet |
-| Lajumate | 80 | 1,779 | 427 | ✅ complet |
-| AutoScout24 (Germania) | 81 | 1,598 | 0 | ✅ complet |
 | AutoScout24 (Austria) | 81 | 1,600 | 0 | ✅ complet |
-| Willhaben (Austria) | 120 | 3,504 | 0 | ▶️ continuă de la pagina 601 |
-| Otomoto (Polonia) | 43 | 1,113 | 88 | ✅ complet |
+| AutoScout24 (Germania) | 81 | 1,598 | 0 | ✅ complet |
+| autouncle | 100 | 2,500 | 0 | ✅ complet |
+| autovit | 44 | 1,348 | 0 | ✅ complet |
+| bestauto | 1 | 24 | 0 | ▶️ continuă de la pagina 6 |
+| carzz | 3 | 28 | 0 | ✅ complet |
+| lajumate | 80 | 1,779 | 0 | ✅ complet |
+| olx | 120 | 2,320 | 0 | ▶️ continuă de la pagina 361 |
+| otomoto | 43 | 1,113 | 0 | ✅ complet |
+| plusauto | 120 | 505 | 0 | ▶️ continuă de la pagina 601 |
+| willhaben | 120 | 3,504 | 0 | ▶️ continuă de la pagina 601 |
 
 ---
 
