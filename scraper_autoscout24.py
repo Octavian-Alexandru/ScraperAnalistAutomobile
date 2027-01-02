@@ -23,6 +23,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
         pass
 
 from base_scraper import BaseScraper
+from car_features import enrich_listing_dict, extract_power_hp
 from logger_config import logger
 
 # User-Agent-uri specifice pentru piața germană
@@ -146,7 +147,17 @@ def parse_autoscout_listing(item: Dict[str, Any], default_country: str = "DE") -
         url = BASE_URL + url
     car_id = str(item.get("id") or "") or hashlib.md5((url or title).encode()).hexdigest()[:16]
 
-    return {
+    # P1: specificații structurate din JSON, când există; altfel din
+    # detaliile cardului (details), tratate ca text.
+    listing = {
+        "transmission": vehicle.get("transmission") or details.get("gearbox"),
+        "drivetrain": vehicle.get("driveTrain") or vehicle.get("drivetrain"),
+        "power_hp": (vehicle.get("powerInHp")
+                     or (round(float(vehicle["powerInKW"]) * 1.36)
+                         if vehicle.get("powerInKW") else None)
+                     or extract_power_hp(
+                         " ".join(str(v) for v in details.values() if v))),
+        "body_type": vehicle.get("bodyType") or vehicle.get("body_type"),
         "car_id": car_id,
         "title": title[:200],
         "price": price,
@@ -162,6 +173,7 @@ def parse_autoscout_listing(item: Dict[str, Any], default_country: str = "DE") -
         "url": url,
         "description": " ".join(str(v) for v in details.values() if v)[:500],
     }
+    return enrich_listing_dict(listing)
 
 
 def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str, Any]]:
@@ -246,12 +258,11 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
         elif any(w in fuel_lower for w in ['gpl', 'lpg', 'gas']):
             fuel_type = "GPL"
 
-        # Putere (kW/CP)
+        # Putere (kW/CP). P1: puterea e feature propriu (power_hp); vechea
+        # „conversie” kW -> litri (kw * 0.0136) inventa o cilindree.
+        # Cilindreea se estimează la normalizare, din putere, pe benzi.
         engine_size = None
-        kw_match = re.search(r'(\d+)\s*kW', details_text)
-        if kw_match:
-            kw = int(kw_match.group(1))
-            engine_size = round(kw * 0.0136, 1)  # conversie aproximativă kW → L
+        power_hp = extract_power_hp(details_text)
 
         # Locație
         location = ""
@@ -272,7 +283,8 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
             (url or f"{title}_{price}_{mileage}").encode()
         ).hexdigest()[:16]
 
-        return {
+        return enrich_listing_dict({
+            "power_hp": power_hp,
             "car_id": car_id,
             "title": title,
             "price": price,
@@ -287,7 +299,7 @@ def parse_autoscout_card(card, default_country: str = "DE") -> Optional[Dict[str
             "country": default_country,
             "url": url,
             "description": details_text[:500]
-        }
+        })
 
     except Exception as e:
         logger.debug(f"[AutoScout24] Eroare parsare card: {e}")

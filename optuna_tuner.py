@@ -73,8 +73,10 @@ def run_optuna_tuning(
     y = clean['price']
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    num_cols = ['year', 'mileage_km', 'engine_size', 'car_age', 'km_per_year', 'is_premium_brand']
-    cat_cols = ['Brand', 'Model', 'Trim', 'fuel_type', 'body_type', 'transmission', 'euro_norm']
+    num_cols = ['year', 'mileage_km', 'engine_size', 'car_age', 'km_per_year',
+                'is_premium_brand', 'power_hp']
+    cat_cols = ['Brand', 'Model', 'Trim', 'fuel_type', 'body_type',
+                'transmission', 'drivetrain', 'euro_norm']
 
     preprocessor = ColumnTransformer(
         transformers=[

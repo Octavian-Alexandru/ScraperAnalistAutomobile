@@ -344,7 +344,8 @@ def find_top_import_arbitrage_deals(
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT car_id, source, url, title, price_eur, mileage_km, year,
-                       fuel_type, seller, seller_type, location, country
+                       fuel_type, seller, seller_type, location, country,
+                       description, vin
                 FROM listings
                 WHERE is_active = 1
                   AND price_eur BETWEEN ? AND ?
@@ -369,6 +370,7 @@ def find_top_import_arbitrage_deals(
     df_foreign['fuel_type'] = df_foreign.apply(infer_fuel_type, axis=1)
 
     opportunities = []
+    _comp_cache = {}
     for _, r in df_foreign.iterrows():
         b = r['Brand']
         m = r['Model']
@@ -402,6 +404,27 @@ def find_top_import_arbitrage_deals(
             ro_market_price = val_est["predicted_price_eur"]
             est_source = val_est.get("valuation_tier", "ML/Heuristic")
 
+        # Gărzi P0: km inconsistent / preț-anomalie pe aceeași sursă ->
+        # verificare manuală; estimarea RO plafonată la p75 comparabile.
+        from arbitrage_guards import comparable_prices_cached, evaluate_guards
+
+        guards = evaluate_guards(
+            title=r['title'],
+            description=r.get('description'),
+            structured_km=km_int,
+            price=float(foreign_price),
+            predicted_price=float(ro_market_price),
+            vin=r.get('vin'),
+            same_source_prices=comparable_prices_cached(
+                _comp_cache, db_path, b, m, yr_int, source=r.get('source'),
+                year_window=0, exclude_car_id=r.get('car_id')),
+            comparable_prices=comparable_prices_cached(
+                _comp_cache, db_path, b, m, yr_int, mileage_km=km_int,
+                km_band_pct=0.30, year_window=1,
+                exclude_car_id=r.get('car_id')),
+        )
+        ro_market_price = guards['capped_predicted_price']
+
         # 2. Calcul cost import detaliat cu regim fiscal
         costs = calculate_import_costs(
             country_code=country,
@@ -419,7 +442,7 @@ def find_top_import_arbitrage_deals(
         roi_pct = round((net_profit / total_inv) * 100.0, 1) if total_inv > 0 else 0.0
 
         if net_profit >= min_profit_eur and roi_pct >= min_roi_pct:
-            review_reasons = []
+            review_reasons = list(guards['manual_reasons']) + list(guards['flags'])
             if roi_pct > SANITY_MAX_ROI_PCT:
                 review_reasons.append(
                     f"ROI {roi_pct}% peste plafonul de sanity ({SANITY_MAX_ROI_PCT}%)"

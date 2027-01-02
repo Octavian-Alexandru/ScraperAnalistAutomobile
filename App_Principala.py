@@ -33,7 +33,8 @@ PARQUET_FILE = 'data/ml_ready_listings.parquet'
 EXCEL_FILE = 'data/ml_ready_listings.xlsx'
 MODEL_XGB_FILE = 'models/price_model_xgboost.joblib'
 MODEL_RF_FILE = 'models/price_model.joblib'
-FEATURES = ['Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type', 'engine_size']
+FEATURES = ['Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type',
+            'engine_size', 'transmission', 'drivetrain', 'power_hp', 'body_type']
 
 
 @st.cache_data
@@ -98,14 +99,17 @@ def load_trained_model(dataframe):
     from sklearn.pipeline import Pipeline
     from sklearn.metrics import mean_absolute_error, r2_score
 
+    from main import ensure_feature_columns
+    dataframe = ensure_feature_columns(dataframe, FEATURES)
     X = dataframe[FEATURES]
     y = dataframe['price']
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
     preprocessor = ColumnTransformer(
         transformers=[
-            ('num', StandardScaler(), ['year', 'mileage_km', 'engine_size']),
-            ('cat', OneHotEncoder(handle_unknown='ignore'), ['Brand', 'Model', 'Trim', 'fuel_type'])
+            ('num', StandardScaler(), ['year', 'mileage_km', 'engine_size', 'power_hp']),
+            ('cat', OneHotEncoder(handle_unknown='ignore'),
+             ['Brand', 'Model', 'Trim', 'fuel_type', 'transmission', 'drivetrain', 'body_type'])
         ]
     )
 
@@ -184,8 +188,10 @@ with tab1:
             'car_age': 2026 - selected_year,
             'km_per_year': round(selected_km / max(1, 2026 - selected_year)),
             'is_premium_brand': 1 if selected_brand.lower() in ['bmw', 'audi', 'mercedes-benz', 'porsche'] else 0,
-            'body_type': 'Sedan',
-            'transmission': 'Manual',
+            'body_type': 'Necunoscut',
+            'transmission': 'Necunoscut',
+            'drivetrain': 'Necunoscut',
+            'power_hp': 100.0,
             'euro_norm': 'Euro 6'
         }])
 
@@ -262,7 +268,8 @@ with tab1:
                 'year': y, 'mileage_km': sim_km, 'fuel_type': selected_fuel, 'engine_size': selected_engine,
                 'car_age': 2026 - y, 'km_per_year': round(sim_km / max(1, 2026 - y)),
                 'is_premium_brand': 1 if selected_brand.lower() in ['bmw', 'audi', 'mercedes-benz', 'porsche'] else 0,
-                'body_type': 'Sedan', 'transmission': 'Manual', 'euro_norm': 'Euro 6'
+                'body_type': 'Necunoscut', 'transmission': 'Necunoscut',
+                'drivetrain': 'Necunoscut', 'power_hp': 100.0, 'euro_norm': 'Euro 6'
             })
 
         df_sim = pd.DataFrame(sim_data)
@@ -307,8 +314,10 @@ with tab2:
                 df_scan['car_age'] = (2026 - df_scan['year']).clip(lower=1)
                 df_scan['km_per_year'] = (df_scan['mileage_km'] / df_scan['car_age']).round(0)
                 df_scan['is_premium_brand'] = df_scan['Brand'].str.lower().apply(lambda b: 1 if b in ['bmw', 'audi', 'mercedes-benz', 'porsche'] else 0)
-                if 'body_type' not in df_scan.columns: df_scan['body_type'] = 'Sedan'
-                if 'transmission' not in df_scan.columns: df_scan['transmission'] = 'Manual'
+                if 'body_type' not in df_scan.columns: df_scan['body_type'] = 'Necunoscut'
+                if 'transmission' not in df_scan.columns: df_scan['transmission'] = 'Necunoscut'
+                if 'drivetrain' not in df_scan.columns: df_scan['drivetrain'] = 'Necunoscut'
+                if 'power_hp' not in df_scan.columns: df_scan['power_hp'] = 100.0
                 if 'euro_norm' not in df_scan.columns: df_scan['euro_norm'] = 'Euro 6'
 
                 avail_cols = [c for c in active_features if c in df_scan.columns]

@@ -101,6 +101,13 @@ def init_db(db_path: str = DB_PATH):
             cursor.execute("ALTER TABLE listings ADD COLUMN vin TEXT;")
         if "vin_check_status" not in existing_cols:
             cursor.execute("ALTER TABLE listings ADD COLUMN vin_check_status TEXT DEFAULT 'NOT_SPECIFIED';")
+        # P1: specificații structurate de la platforme (feature-uri ML).
+        # Fără coloane, câmpurile extrase de scrapere s-ar pierde la salvare
+        # și ar rămâne doar derivarea din titlu. NULL = necunoscut, onest.
+        for col, col_type in (("transmission", "TEXT"), ("drivetrain", "TEXT"),
+                              ("power_hp", "REAL"), ("body_type", "TEXT")):
+            if col not in existing_cols:
+                cursor.execute(f"ALTER TABLE listings ADD COLUMN {col} {col_type};")
 
         # 2c. Sănătatea scraperelor per rulare (status, anunțuri, durată, eroare)
         cursor.execute("""
@@ -425,6 +432,19 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
                 except (ValueError, TypeError):
                     engine_size = None
 
+                # Specificații P1 (structurate de la platformă, dacă există)
+                def _spec_text(key):
+                    val = row.get(key)
+                    return str(val).strip() if pd.notna(val) and str(val).strip() else None
+
+                transmission = _spec_text('transmission')
+                drivetrain = _spec_text('drivetrain')
+                body_type = _spec_text('body_type')
+                try:
+                    power_hp = float(row.get('power_hp')) if pd.notna(row.get('power_hp')) else None
+                except (ValueError, TypeError):
+                    power_hp = None
+
                 # Serie de șasiu (VIN) & status validare
                 vin = str(row.get('vin', '')).strip().upper() if pd.notna(row.get('vin')) and str(row.get('vin')).strip() else None
                 if not vin and (title or description):
@@ -451,7 +471,8 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
                         cid, source_name, url, title, seller, location,
                         price_eur, orig_price, curr, fuel_type, description,
                         mileage_km, year, seller_type, item_ts, item_ts, 1,
-                        init_p, 0, country, engine_size, vin, vin_check_status
+                        init_p, 0, country, engine_size, vin, vin_check_status,
+                        transmission, drivetrain, power_hp, body_type
                     ))
                     if price_eur:
                         price_history_inserts.append((cid, price_eur, orig_price, curr, item_ts))
@@ -479,7 +500,8 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
 
                     listings_updates.append((
                         price_eur, orig_price, curr, mileage_km, item_ts, 1,
-                        price_drop_count, country, engine_size, vin, vin_check_status, cid
+                        price_drop_count, country, engine_size, vin, vin_check_status,
+                        transmission, drivetrain, power_hp, body_type, cid
                     ))
 
             # Executie in batch (tranzactie atomica rapida)
@@ -490,8 +512,9 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
                         price_eur, original_price, currency, fuel_type, description,
                         mileage_km, year, seller_type, first_seen, last_seen, is_active,
                         initial_price_eur, price_drop_count, country, engine_size,
-                        vin, vin_check_status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        vin, vin_check_status,
+                        transmission, drivetrain, power_hp, body_type
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, listings_inserts)
 
             if listings_updates:
@@ -507,7 +530,11 @@ def save_scraped_data(new_df: pd.DataFrame, source_name: str, db_path: str = DB_
                         country = COALESCE(?, country),
                         engine_size = COALESCE(?, engine_size),
                         vin = COALESCE(?, vin),
-                        vin_check_status = COALESCE(?, vin_check_status)
+                        vin_check_status = COALESCE(?, vin_check_status),
+                        transmission = COALESCE(?, transmission),
+                        drivetrain = COALESCE(?, drivetrain),
+                        power_hp = COALESCE(?, power_hp),
+                        body_type = COALESCE(?, body_type)
                     WHERE car_id = ?
                 """, listings_updates)
 
@@ -642,7 +669,8 @@ def get_all_listings_df(active_only: bool = False, db_path: str = DB_PATH) -> pd
                 car_id, source, url, title, seller, location,
                 price_eur, currency, fuel_type, description,
                 mileage_km, year, seller_type, first_seen, last_seen,
-                is_active, initial_price_eur, price_drop_count
+                is_active, initial_price_eur, price_drop_count,
+                engine_size, transmission, drivetrain, power_hp, body_type
             FROM listings
             {where_clause}
         """, conn)
@@ -961,7 +989,8 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
                     car_id, source, url, title, seller, location,
                     price_eur, currency, fuel_type, description,
                     mileage_km, year, seller_type, first_seen, last_seen,
-                    is_active, initial_price_eur
+                    is_active, initial_price_eur,
+                    engine_size, transmission, drivetrain, power_hp, body_type, country, vin
                 FROM listings
                 WHERE is_active = 1
                   AND first_seen >= ?
@@ -976,7 +1005,8 @@ def get_new_listings_today(since_timestamp: Optional[str] = None, db_path: str =
                     car_id, source, url, title, seller, location,
                     price_eur, currency, fuel_type, description,
                     mileage_km, year, seller_type, first_seen, last_seen,
-                    is_active, initial_price_eur
+                    is_active, initial_price_eur,
+                    engine_size, transmission, drivetrain, power_hp, body_type, country, vin
                 FROM listings
                 WHERE is_active = 1
                   AND first_seen LIKE ?

@@ -23,6 +23,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
+from car_features import enrich_listing_dict
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 from logger_config import logger
 
@@ -111,7 +112,13 @@ def parse_lajumate_card(soup_item) -> Dict[str, Any]:
                     location = seg
                     break
 
+        # P1: specificații din titlu + segmentele cardului.
+        specs = enrich_listing_dict({"title": title}, extra_text=text_block)
         return {
+            "transmission": specs.get("transmission"),
+            "drivetrain": specs.get("drivetrain"),
+            "power_hp": specs.get("power_hp"),
+            "body_type": specs.get("body_type"),
             "car_id": car_id,
             "url": url,
             "title": title,

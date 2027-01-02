@@ -198,7 +198,8 @@ def send_arbitrage_alerts(
     try:
         from main import (
             parse_car_title, infer_fuel_type, infer_engine_size,
-            fill_engine_size,
+            fill_engine_size, fill_power_hp, enrich_ml_features,
+            ensure_feature_columns, apply_manual_penalty,
         )
         from ml_engine_upgrade import apply_advanced_features
         from deal_scorer import compute_deal_score
@@ -213,7 +214,11 @@ def send_arbitrage_alerts(
     # Faza 10: fără implicitul 2.0 litri (supraevaluare AutoUncle);
     # mediana pe model/marcă, ca la antrenare.
     new_cars['engine_size'] = pd.to_numeric(new_cars.apply(infer_engine_size, axis=1), errors='coerce')
+    # P1: specificații + generație + validare imposibilitate, ca la
+    # antrenare; umplerile cu mediană vin după respingerea suspectelor.
+    new_cars = enrich_ml_features(new_cars)
     new_cars = fill_engine_size(new_cars)
+    new_cars = fill_power_hp(new_cars)
     new_cars['year'] = pd.to_numeric(new_cars['year'], errors='coerce')
     new_cars['mileage_km'] = pd.to_numeric(new_cars['mileage_km'], errors='coerce')
     new_cars['price_eur'] = pd.to_numeric(new_cars['price_eur'], errors='coerce')
@@ -257,7 +262,15 @@ def send_arbitrage_alerts(
         (new_cars['price_eur'] >= price_min) &
         (new_cars['price_eur'] <= price_max)
     )
-    candidates = new_cars[mask_valid].copy()
+    # Specificația suspectă necorectată (cilindree/putere imposibilă)
+    # nu intră în alerte: eroarea de evaluare e exact ce produce
+    # „chilipiruri” false. Rămâne vizibilă în log pentru verificare.
+    mask_suspect = new_cars['spec_flags'].fillna('') != ''
+    if mask_suspect.any():
+        print(f"    [!] {int(mask_suspect.sum())} candidati exclusi din "
+              f"arbitraj: specificatie suspecta "
+              f"({new_cars.loc[mask_suspect, 'spec_flags'].value_counts().to_dict()}).")
+    candidates = new_cars[mask_valid & ~mask_suspect].copy()
 
     if candidates.empty:
         print("    Nicio masina noua nu indeplineste criteriile complete de compatibilitate ML.")
@@ -271,13 +284,21 @@ def send_arbitrage_alerts(
     candidates['Brand'] = candidates['Brand'].astype(str)
     candidates['Model'] = candidates['Model'].astype(str)
     candidates['Trim'] = candidates['Trim'].fillna('Standard').astype(str)
-    candidates['fuel_type'] = candidates['fuel_type'].fillna('Benzina').astype(str)
+    candidates['fuel_type'] = candidates['fuel_type'].fillna('Necunoscut').astype(str)
+    # Compatibilitate cu generația modelului salvat: feature-urile din
+    # payload decid; coloanele cerute dar lipsă se umplu onest, nu crapă.
+    if features:
+        candidates = ensure_feature_columns(candidates, features)
 
     pred_success = False
     if model is not None:
         try:
-            avail_features = [f for f in features if f in candidates.columns]
-            candidates['predicted_price'] = model.predict(candidates[avail_features])
+            candidates['predicted_price'] = model.predict(candidates[features])
+            # Până la reantrenarea cu `transmission` în feature-uri,
+            # manualele primesc penalizarea explicită (-7% premium,
+            # -5% standard); după, funcția e no-op.
+            candidates = apply_manual_penalty(
+                candidates, 'predicted_price', features)
             pred_success = True
         except Exception as e:
             print(f"    [!] Predictia ML a esuat ({e}). Trecem pe fallback valuation_engine...")
@@ -310,26 +331,62 @@ def send_arbitrage_alerts(
         print(f"    Nu s-au detectat chilipiruri noi subevaluate peste pragul de arbitraj (MAE + {min_profit_safety_margin:.0f} EUR si reducere >= {min_discount_pct}%).")
         return
 
-    # Calculam Deal Score compozit pentru fiecare chilipir
+    # Calculam Deal Score compozit pentru fiecare chilipir, cu gărzile P0:
+    # plafon ML pe comparabile reale, km inconsistent, preț-anomalie pe
+    # aceeași sursă; costul de import intră în profit prin deal_scorer.
+    from arbitrage_guards import (
+        comparable_prices_cached, evaluate_guards, has_vin,
+    )
+    comp_cache = {}
     enhanced_deals = []
     for _, r in opportunities.iterrows():
+        same_source = comparable_prices_cached(
+            comp_cache, db_path, r['Brand'], r['Model'], int(r['year']),
+            source=r.get('source'), year_window=0,
+            exclude_car_id=r.get('car_id'))
+        comparables = comparable_prices_cached(
+            comp_cache, db_path, r['Brand'], r['Model'], int(r['year']),
+            mileage_km=float(r['mileage_km']), km_band_pct=0.30,
+            year_window=1, exclude_car_id=r.get('car_id'))
+        guards = evaluate_guards(
+            title=r.get('title'),
+            description=r.get('description'),
+            structured_km=float(r['mileage_km']),
+            price=float(r['price_eur']),
+            predicted_price=float(r['predicted_price']),
+            vin=r.get('vin'),
+            same_source_prices=same_source,
+            comparable_prices=comparables,
+        )
+        pred_price = guards['capped_predicted_price']
         ds = compute_deal_score(
-            predicted_market_price=r['predicted_price'],
+            predicted_market_price=pred_price,
             asked_price=r['price_eur'],
             brand=r['Brand'],
             model=r['Model'],
             year=int(r['year']),
             mileage_km=int(r['mileage_km']),
             fuel_type=r.get('fuel_type'),
-            seller_type=r.get('seller_type')
+            seller_type=r.get('seller_type'),
+            has_vin=has_vin(r.get('vin'), r.get('title'), r.get('description')),
+            source=r.get('source'),
+            country=r.get('country'),
+            location=r.get('location'),
         )
         r_dict = dict(r)
-        r_dict['deal_score'] = ds['deal_score']
+        r_dict['predicted_price'] = pred_price
+        if pred_price:
+            r_dict['discount_pct'] = (
+                (pred_price - float(r['price_eur'])) / pred_price * 100)
+        r_dict['deal_score'] = max(5, ds['deal_score'] - guards['score_penalty'])
         r_dict['badge'] = ds['badge']
         r_dict['net_profit'] = ds['financials']['net_profit_margin']
         r_dict['maint_cost'] = ds['financials']['maintenance_cost']
+        r_dict['import_cost'] = ds['financials'].get('import_cost_eur', 0)
         r_dict['roi_pct'] = ds['financials']['net_roi_pct']
         r_dict['target_buy_offer'] = ds['target_buy_offer_eur']
+        r_dict['manual_reasons'] = guards['manual_reasons']
+        r_dict['guard_flags'] = guards['flags']
         enhanced_deals.append(r_dict)
 
     df_enhanced = pd.DataFrame(enhanced_deals).sort_values(by='deal_score', ascending=False)
@@ -337,13 +394,25 @@ def send_arbitrage_alerts(
     # Faza 10: plafon de sanity ROI ca la import/raport — peste 25%
     # „chilipirul" e aproape sigur eroare de evaluare, nu se alertează.
     from market_reporter import ARBITRAGE_SANITY_MAX_ROI_PCT
-    manual_review = df_enhanced[df_enhanced['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT]
+    # P0: fără alertă nici pentru km inconsistent / preț-anomalie, nici
+    # pentru profit devenit negativ după plafonul ML + costul de import.
+    manual_mask = (
+        (df_enhanced['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT)
+        | df_enhanced['manual_reasons'].apply(bool)
+        | (df_enhanced['net_profit'] <= 0)
+    )
+    manual_review = df_enhanced[manual_mask]
     if not manual_review.empty:
-        print(f"    [⚠️] {len(manual_review)} oportunități cu ROI peste plafonul de sanity "
-              f"({ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%) — de verificat manual, fără alertă.")
-    df_enhanced = df_enhanced[df_enhanced['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT]
+        print(f"    [⚠️] {len(manual_review)} oportunități de verificat manual "
+              f"(ROI peste plafonul de sanity {ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%, "
+              "km inconsistent, preț-anomalie sau profit negativ după "
+              "plafon ML/cost import) — fără alertă.")
+        for _, r in manual_review.head(8).iterrows():
+            for reason in r.get('manual_reasons') or []:
+                print(f"        ↳ {str(r['title'])[:40]}: {reason}")
+    df_enhanced = df_enhanced[~manual_mask]
     if df_enhanced.empty:
-        print("    Nicio oportunitate credibilă sub plafonul de sanity ROI.")
+        print("    Nicio oportunitate credibilă după gărzile de sanity/P0.")
         return
 
     print(f"\n[🔥] S-AU DETECTAT {len(df_enhanced)} OPORTUNITATI NOI DE ARBITRAJ (Clasate dupa Deal Score):")
@@ -377,6 +446,10 @@ def send_arbitrage_alerts(
             source = str(r.get('source', 'Web')).upper()
             url = r.get('url', '')
             link_str = f"\n🔗 **Link Anunt:** [Deschide Oferta]({url})" if url else ""
+            import_cost = float(r.get('import_cost') or 0)
+            import_str = (
+                f"\n🚢 **Cost Import (transport + RAR/acte):** {import_cost:,.0f} €"
+                if import_cost else "")
 
             discord_content = (
                 f"🚨 **CHILIPIR DETECTAT: {title}**\n"
@@ -384,8 +457,8 @@ def send_arbitrage_alerts(
                 f"━━━━━━━━━━━━━━━━━━━━\n"
                 f"💰 **Preț Vânzător:** {p:,.0f} €\n"
                 f"📈 **Valoare Reală ML:** {pred:,.0f} € *(-{disc:.1f}% discount)*\n"
-                f"🔧 **Cost Estimat Recondiționare:** {maint:,.0f} €\n"
-                f"🟢 **Profit NET Real (după piese):** +{net_p:,.0f} €\n"
+                f"🔧 **Cost Estimat Recondiționare:** {maint:,.0f} €{import_str}\n"
+                f"🟢 **Profit NET Real (după piese{'+ import' if import_cost else ''}):** +{net_p:,.0f} €\n"
                 f"💡 **Ofertă Recomandată Vânzător:** **{target_offer:,.0f} €**\n"
                 f"🚗 **Specificații:** An {year} | {km:,.0f} km | {engine:.1f}L {fuel}\n"
                 f"🌐 **Sursă:** {source}{link_str}"

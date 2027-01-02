@@ -125,7 +125,9 @@ class MultiTierValuationEngine:
         engine_size: Optional[float] = None,
         trim: Optional[str] = None,
         body_type: Optional[str] = None,
-        transmission: Optional[str] = None
+        transmission: Optional[str] = None,
+        drivetrain: Optional[str] = None,
+        power_hp: Optional[float] = None
     ) -> Dict[str, Any]:
         """
         Evaluează prețul corect de piață al unei mașini folosind lanțul complet de fallback.
@@ -161,13 +163,17 @@ class MultiTierValuationEngine:
                     'car_age': car_age,
                     'km_per_year': round(km_clean / car_age),
                     'is_premium_brand': 1 if brand_clean.lower() in ["bmw", "mercedes-benz", "audi", "porsche", "volvo"] else 0,
-                    'body_type': body_type or 'Sedan',
-                    'transmission': transmission or 'Manual',
+                    'body_type': body_type or 'Necunoscut',
+                    'transmission': transmission or 'Necunoscut',
+                    'drivetrain': drivetrain or 'Necunoscut',
+                    'power_hp': float(power_hp or 100.0),
                     'euro_norm': 'Euro 6' if year_clean >= 2015 else 'Euro 5'
                 }
                 df_input = pd.DataFrame([row_data])
                 avail_feats = [f for f in features if f in df_input.columns]
                 pred = float(ml_model.predict(df_input[avail_feats])[0])
+                from car_features import manual_penalty_factor
+                pred *= manual_penalty_factor(brand_clean, transmission, features)
 
                 if 800 <= pred <= 250000:
                     return {
@@ -201,11 +207,17 @@ class MultiTierValuationEngine:
                     'year': year_clean,
                     'mileage_km': km_clean,
                     'fuel_type': fuel_clean,
-                    'engine_size': float(engine_size or 2.0)
+                    'engine_size': float(engine_size or 2.0),
+                    'transmission': transmission or 'Necunoscut',
+                    'drivetrain': drivetrain or 'Necunoscut',
+                    'power_hp': float(power_hp or 100.0),
+                    'body_type': body_type or 'Necunoscut',
                 }
                 df_rf = pd.DataFrame([row_rf])
                 avail = [f for f in rf_feats if f in df_rf.columns]
                 pred_rf = float(rf_model.predict(df_rf[avail])[0])
+                from car_features import manual_penalty_factor
+                pred_rf *= manual_penalty_factor(brand_clean, transmission, rf_feats)
 
                 if 800 <= pred_rf <= 250000:
                     return {

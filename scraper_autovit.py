@@ -6,6 +6,7 @@ Scraper optimizat pentru Autovit.ro
 - Salveaza direct in SQLite prin `db_helper.save_scraped_data`.
 """
 
+import re
 import time
 import random
 import argparse
@@ -15,6 +16,7 @@ import pandas as pd
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from car_features import enrich_listing_dict, extract_power_hp
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 
 # --- Configurare ---
@@ -103,6 +105,22 @@ def parse_autovit_card(element) -> Dict[str, Any]:
         data['mileage_km'] = normalize_number(mileage_el.get_text(strip=True)) if mileage_el else None
         data['fuel_type'] = fuel_el.get_text(strip=True) if fuel_el else None
 
+        # P1: specificații structurate din card (cutie/putere/caroserie/
+        # cilindree), când platforma le afișează; restul se derivă din
+        # titlu prin enrich_listing_dict, mai jos.
+        def _param(name):
+            el = soup.select_one(f'dd[data-parameter="{name}"]')
+            return el.get_text(strip=True) if el else None
+
+        data['transmission'] = _param('gearbox')
+        data['body_type'] = _param('body_type')
+        power_text = _param('engine_power')
+        data['power_hp'] = extract_power_hp(power_text) if power_text else None
+        # „1 332 cm3”: normalize_number ar înghiți și 3-ul din cm3.
+        capacity_match = re.search(r'([\d][\d\s.]*)', _param('engine_capacity') or '')
+        capacity = normalize_number(capacity_match.group(1)) if capacity_match else None
+        data['engine_size'] = round(capacity / 1000.0, 1) if capacity and capacity > 400 else None
+
         # Fallback euristic Regex dacă lipsesc anul sau kilometrajul
         if not data.get('year') or not data.get('mileage_km'):
             try:
@@ -122,6 +140,7 @@ def parse_autovit_card(element) -> Dict[str, Any]:
         data['seller'] = None
         data['description'] = None
         data['scrape_date'] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        enrich_listing_dict(data)
 
     except Exception:
         return {}

@@ -29,7 +29,7 @@ from db_helper import (
 )
 from liquidity_tracker import get_top_liquid_models
 from cross_platform_matcher import find_cross_platform_duplicates
-from deal_scorer import compute_deal_score
+from deal_scorer import MIN_COMPARABLES_CONFIDENCE, compute_deal_score
 
 
 def previous_report_gap_days(output_dir: str, today: datetime.date = None):
@@ -120,10 +120,20 @@ def split_arbitrage_deals(deals, limit=5):
         seen.add(key)
         deduped.append(d)
     profitable = deduped
+    # P0: pe lângă ROI peste plafon, motivele de verificare manuală din
+    # arbitrage_guards (km inconsistent, preț-anomalie) scot candidatul
+    # din Top 5 credibil, indiferent de scor/profit.
+    # P2: la fel și încrederea scăzută (< MIN_COMPARABLES_CONFIDENCE
+    # comparabile în DB) — evaluarea ML fără piață reală în spate nu
+    # intră în Top 5 credibil, e marcată la verificare manuală.
     credible = [d for d in profitable
-                if d['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT][:limit]
+                if d['roi_pct'] <= ARBITRAGE_SANITY_MAX_ROI_PCT
+                and not d.get('manual_reasons')
+                and not d.get('low_confidence')][:limit]
     manual = [d for d in profitable
-              if d['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT][:limit]
+              if d['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT
+              or d.get('manual_reasons')
+              or d.get('low_confidence')][:limit]
     return credible, manual
 
 
@@ -192,6 +202,139 @@ def import_price_basis_label(row) -> str:
     except (TypeError, ValueError):
         n_comp = 0
     return f"{n_comp} comparabile" if n_comp > 0 else "model ML"
+
+
+def days_since_first_seen(first_seen, today: datetime.date = None):
+    """Zile cunoscute pe piață din first_seen (None dacă nu se poate).
+
+    Limitare onestă: e vârsta în DB-ul nostru, nu vârsta anunțului pe
+    platformă (nu o scrapăm) — un anunț vechi descoperit azi pare nou.
+    Semnalul „stă mult" prinde deci doar ce am văzut noi stând.
+    """
+    if not first_seen:
+        return None
+    try:
+        seen_day = datetime.date.fromisoformat(str(first_seen)[:10])
+    except ValueError:
+        return None
+    today = today or datetime.date.today()
+    return max(0, (today - seen_day).days)
+
+
+def comparable_median_km(db_path, brand, model, year, fuel_type=None,
+                         exclude_car_id=None, cache=None):
+    """Mediana km a comparabilelor largi RO (P2, penalizare rulaj mare).
+
+    Aceeași marcă/model (tokeni în titlu), an ±1, aceeași familie de
+    combustibil când e cunoscută, FĂRĂ filtru de km — mediana trebuie
+    să arate rulajul tipic al modelului, nu al benzii candidatului
+    (altfel Clio 237k km s-ar compara doar cu mașini de ~200k+ km).
+    Republicările aceluiași anunț (titlu+preț+km identice) contează o
+    dată. Sub 3 comparabile mediana e zgomot -> None.
+    """
+    if not brand or not model or not year:
+        return None
+    # Cache-ul ține lista largă (car_id, km) per marcă/model/an/
+    # combustibil; excluderea candidatului se face la calculul
+    # medianei, altfel cheia ar fi unică per candidat și cache-ul
+    # n-ar lovi niciodată între cei ~300 de candidați evaluați.
+    key = (str(brand).lower(), str(model).lower(), int(year),
+           str(fuel_type or "").lower())
+    if cache is not None and key in cache:
+        entries = cache[key]
+    else:
+        entries = _comparable_km_entries(db_path, brand, model, year,
+                                         fuel_type)
+        if cache is not None:
+            cache[key] = entries
+    kms = sorted(km for car_id, km in entries if car_id != exclude_car_id)
+    if len(kms) < 3:
+        return None
+    mid = len(kms) // 2
+    return float(kms[mid]) if len(kms) % 2 else (kms[mid - 1] + kms[mid]) / 2.0
+
+
+def _comparable_km_entries(db_path, brand, model, year, fuel_type):
+    """Lista (car_id, km) a comparabilelor largi RO, deduplicată."""
+    try:
+        import sqlite3
+
+        from cross_border_arbitrage import _fuel_family, _title_matches
+
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = [dict(r) for r in conn.execute(
+                """
+                SELECT car_id, title, price_eur, mileage_km, fuel_type
+                FROM listings
+                WHERE is_active = 1
+                  AND title LIKE ? AND title LIKE ?
+                  AND year BETWEEN ? AND ?
+                  AND price_eur BETWEEN 1000 AND 180000
+                  AND mileage_km > 0
+                  AND (country = 'RO' OR country IS NULL)
+                """,
+                (f"%{str(brand).strip()}%", f"%{str(model).strip()}%",
+                 int(year) - 1, int(year) + 1),
+            ).fetchall()]
+        finally:
+            conn.close()
+
+        wanted_fuel = _fuel_family(fuel_type)
+        seen = set()
+        entries = []
+        for r in rows:
+            if not _title_matches(r["title"], brand, model):
+                continue
+            if wanted_fuel and _fuel_family(r.get("fuel_type")) != wanted_fuel:
+                continue
+            dedupe_key = (str(r["title"]).strip().lower(),
+                          round(float(r["price_eur"] or 0)),
+                          int(r["mileage_km"]))
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            entries.append((r.get("car_id"), int(r["mileage_km"])))
+        return entries
+    except Exception:
+        return []
+
+
+def format_arbitrage_row(d) -> str:
+    """Rând Top 5/manual cu intervale oneste (P2), nu cifre punctuale.
+
+    Revânzare = preț de tranzacție estimat (ML cerut −5…−8%); profitul
+    e intervalul corespunzător. Dict-urile vechi fără interval cad pe
+    valorile punctuale, ca afișarea să nu se rupă.
+    """
+    link = md_link(d['title'], d.get('url'))
+    resale_low = d.get('resale_low_eur')
+    resale_high = d.get('resale_high_eur')
+    if resale_low is not None and resale_high is not None:
+        resale = f"{resale_low:,.0f}–{resale_high:,.0f} €"
+    else:
+        resale = f"{d['pred_price']:,.0f} €"
+    profit_low = d.get('net_profit_low_eur')
+    profit_high = d.get('net_profit_high_eur')
+    if profit_low is not None and profit_high is not None:
+        profit = f"{profit_low:+,.0f}…{profit_high:+,.0f} €"
+    else:
+        profit = f"+{d['net_profit']:,.0f} €"
+    n_comp = d.get('comparable_count')
+    comparables = str(n_comp) if n_comp is not None else "—"
+    return (
+        f"| {link} | {d['price']:,.0f} € | {resale} | "
+        f"**{d['deal_score']}/100** | {profit} | {d['roi_pct']}% | "
+        f"{comparables} |"
+    )
+
+
+ARBITRAGE_TABLE_HEADER = (
+    "| Mașină | Preț Vânzător | Revânzare est. (tranzacție) | "
+    "Deal Score | Profit Net Estimat | ROI % | Comparabile |"
+)
+ARBITRAGE_TABLE_SEP = "|---|---|---|---|---|---|---|"
 
 
 def format_scraper_health_section(health_records) -> list:
@@ -412,7 +555,8 @@ def generate_daily_market_report(
 
                 from main import (
                     parse_car_title, infer_fuel_type, infer_engine_size,
-                    fill_engine_size,
+                    fill_engine_size, fill_power_hp, enrich_ml_features,
+                    ensure_feature_columns, apply_manual_penalty,
                 )
                 df_eval = stratified_eval_sample(new_cars)
                 df_eval[['Brand', 'Model', 'Trim']] = df_eval['title'].apply(parse_car_title)
@@ -421,7 +565,10 @@ def generate_daily_market_report(
                 # Faza 10: fără implicitul 2.0 litri (supraevaluare
                 # AutoUncle); mediana pe model/marcă, ca la antrenare.
                 df_eval['engine_size'] = df_eval.apply(infer_engine_size, axis=1)
+                # P1: specificații + generație + validare, ca la antrenare.
+                df_eval = enrich_ml_features(df_eval)
                 df_eval = fill_engine_size(df_eval)
+                df_eval = fill_power_hp(df_eval)
 
                 from collection_config import band_bounds
 
@@ -437,26 +584,95 @@ def generate_daily_market_report(
                 )
                 candidates = df_eval[valid_mask].copy()
                 if not candidates.empty:
+                    # Compatibilitate generații de model + penalizarea
+                    # manuală explicită până la reantrenare (P1).
+                    candidates = ensure_feature_columns(candidates, features)
                     candidates['pred_price'] = ml_model.predict(candidates[features])
+                    candidates = apply_manual_penalty(
+                        candidates, 'pred_price', features)
+                    # Gărzi P0: plafon ML pe comparabile reale, km
+                    # inconsistent, preț-anomalie pe aceeași sursă;
+                    # costul de import intră în profit prin deal_scorer.
+                    from arbitrage_guards import (
+                        comparable_prices_cached, evaluate_guards, has_vin,
+                    )
+                    comp_cache = {}
+                    median_km_cache = {}
                     for _, r in candidates.iterrows():
+                        same_source = comparable_prices_cached(
+                            comp_cache, db_path, r['Brand'], r['Model'],
+                            int(r['year']), source=r.get('source'),
+                            year_window=0, exclude_car_id=r.get('car_id'))
+                        comparables = comparable_prices_cached(
+                            comp_cache, db_path, r['Brand'], r['Model'],
+                            int(r['year']), mileage_km=float(r['mileage_km']),
+                            km_band_pct=0.30, year_window=1,
+                            exclude_car_id=r.get('car_id'))
+                        guards = evaluate_guards(
+                            title=r.get('title'),
+                            description=r.get('description'),
+                            structured_km=float(r['mileage_km']),
+                            price=float(r['price_eur']),
+                            predicted_price=float(r['pred_price']),
+                            vin=r.get('vin'),
+                            same_source_prices=same_source,
+                            comparable_prices=comparables,
+                        )
+                        pred_price = guards['capped_predicted_price']
                         ds = compute_deal_score(
-                            predicted_market_price=r['pred_price'],
+                            predicted_market_price=pred_price,
                             asked_price=r['price_eur'],
                             brand=r['Brand'],
                             model=r['Model'],
                             year=int(r['year']),
                             mileage_km=int(r['mileage_km']),
                             fuel_type=r.get('fuel_type'),
-                            seller_type=r.get('seller_type')
+                            seller_type=r.get('seller_type'),
+                            has_vin=has_vin(r.get('vin'), r.get('title'),
+                                            r.get('description')),
+                            source=r.get('source'),
+                            country=r.get('country'),
+                            location=r.get('location'),
+                            # P2 scoring onest: comparabilele P0
+                            # (an ±1, km ±30%, fără anunțul însuși) dau
+                            # încrederea; mediana km largă penalizează
+                            # rulajul mare; zilele cunoscute penalizează
+                            # anunțul stale (plafon de piață).
+                            comparable_count=len(comparables),
+                            comparable_median_km=comparable_median_km(
+                                db_path, r['Brand'], r['Model'],
+                                int(r['year']),
+                                fuel_type=r.get('fuel_type'),
+                                exclude_car_id=r.get('car_id'),
+                                cache=median_km_cache),
+                            days_on_market=days_since_first_seen(
+                                r.get('first_seen')),
                         )
                         arbitrage_deals.append({
                             "title": truncate(r['title'], 45),
                             "price": r['price_eur'],
-                            "pred_price": r['pred_price'],
-                            "deal_score": ds['deal_score'],
+                            "pred_price": pred_price,
+                            "deal_score": max(
+                                5, ds['deal_score'] - guards['score_penalty']),
                             "badge": ds['badge'],
                             "net_profit": ds['financials']['net_profit_margin'],
                             "roi_pct": ds['financials']['net_roi_pct'],
+                            "import_cost_eur": ds['financials'].get(
+                                'import_cost_eur', 0),
+                            # P1: specificația suspectă necorectată merge
+                            # la verificare manuală, nu în Top credibil.
+                            "manual_reasons": list(guards['manual_reasons']) + (
+                                [f"spec suspect: {r['spec_flags']}"]
+                                if str(r.get('spec_flags') or '') else []),
+                            "flags": list(guards['flags']) + list(ds['flags']),
+                            # P2: intervale + încredere pentru afișare.
+                            "comparable_count": ds['comparable_count'],
+                            "confidence_level": ds['confidence_level'],
+                            "low_confidence": ds['low_confidence'],
+                            "resale_low_eur": ds['financials']['resale_price_low_eur'],
+                            "resale_high_eur": ds['financials']['resale_price_high_eur'],
+                            "net_profit_low_eur": ds['financials']['net_profit_low_eur'],
+                            "net_profit_high_eur": ds['financials']['net_profit_high_eur'],
                             "url": r.get('url', '')
                         })
             except Exception as e:
@@ -493,17 +709,25 @@ def generate_daily_market_report(
         f"`{stats.get('cars_with_price_drops_in_band', stats['cars_with_price_drops']):,}`",
         f"- **Ieftiniri Majore în Bandă (Ultimele 3 zile >= 200€):** `{len(drops_df):,}`",
         "\n---\n",
-        "## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)"
+        "## 2. 💎 Top 5 Oportunități de Arbitraj ale Zilei (Deal Score 0-100)",
+        f"*Revânzare est. = preț de tranzacție estimat (preț cerut ML "
+        f"−5…−8% negociere), afișat ca interval; profitul e intervalul "
+        f"corespunzător, ROI/scorul folosesc mijlocul. În Top 5 credibil "
+        f"intră doar candidați cu ≥{MIN_COMPARABLES_CONFIDENCE} "
+        f"comparabile în DB.*",
     ]
 
     if arbitrage_deals:
-        md_lines.append("| Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |")
-        md_lines.append("|---|---|---|---|---|---|")
+        md_lines.append(ARBITRAGE_TABLE_HEADER)
+        md_lines.append(ARBITRAGE_TABLE_SEP)
         for d in arbitrage_deals:
-            link = md_link(d['title'], d.get('url'))
-            md_lines.append(
-                f"| {link} | {d['price']:,.0f} € | {d['pred_price']:,.0f} € | **{d['deal_score']}/100** | +{d['net_profit']:,.0f} € | {d['roi_pct']}% |"
-            )
+            md_lines.append(format_arbitrage_row(d))
+            for flag in d.get('flags') or []:
+                md_lines.append(f"| | ↳ ⚠️ {flag} | | | | | |")
+            if d.get('import_cost_eur'):
+                md_lines.append(
+                    f"| | ↳ profit după cost import "
+                    f"{d['import_cost_eur']:,.0f} € (transport + RAR/acte) | | | | | |")
     else:
         md_lines.append(
             "*Nicio oportunitate de arbitraj cu profit net estimat pozitiv "
@@ -513,17 +737,23 @@ def generate_daily_market_report(
 
     if arbitrage_manual:
         md_lines.append(
-            f"\n⚠️ **De verificat manual (ROI peste plafonul de sanity "
-            f"{ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%** — probabil eroare de "
-            "evaluare ML, nu chilipir):"
+            f"\n⚠️ **De verificat manual** (ROI peste plafonul de sanity "
+            f"{ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%, km inconsistent, "
+            "preț-anomalie sau încredere scăzută — comparabile "
+            f"insuficiente în DB, sub {MIN_COMPARABLES_CONFIDENCE} — "
+            "probabil eroare de evaluare/avarie/scam, nu chilipir):"
         )
-        md_lines.append("| Mașină | Preț Vânzător | Valoare ML | Deal Score | Profit Net Estimat | ROI % |")
-        md_lines.append("|---|---|---|---|---|---|")
+        md_lines.append(ARBITRAGE_TABLE_HEADER)
+        md_lines.append(ARBITRAGE_TABLE_SEP)
         for d in arbitrage_manual:
-            link = md_link(d['title'], d.get('url'))
-            md_lines.append(
-                f"| {link} | {d['price']:,.0f} € | {d['pred_price']:,.0f} € | **{d['deal_score']}/100** | +{d['net_profit']:,.0f} € | {d['roi_pct']}% |"
-            )
+            md_lines.append(format_arbitrage_row(d))
+            reasons = list(d.get('manual_reasons') or [])
+            if d['roi_pct'] > ARBITRAGE_SANITY_MAX_ROI_PCT:
+                reasons.append(
+                    f"ROI {d['roi_pct']}% peste plafonul de sanity "
+                    f"{ARBITRAGE_SANITY_MAX_ROI_PCT:.0f}%")
+            for reason in reasons + list(d.get('flags') or []):
+                md_lines.append(f"| | ↳ {reason} | | | | | |")
 
     md_lines.append("\n---\n")
     md_lines.append(f"## 3. 🔻 Top Scăderi Majore de Preț (Recente, preț nou în banda {band_label()})")

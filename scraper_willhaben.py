@@ -27,6 +27,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
+from car_features import enrich_listing_dict
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 from logger_config import logger
 
@@ -128,7 +129,17 @@ def parse_willhaben_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         else:
             url = f"{BASE_URL}/iad/object?adId={car_id}"
 
-        return {
+        # P1: specificații din atributele JSON, când platforma le dă
+        # (chei candidate; lipsa lor nu e eroare), altfel din titlu.
+        spec_text = " ".join(
+            str(v) for k, v in attrs.items()
+            if any(tok in k.upper() for tok in
+                   ("TRANSMISSION", "GEAR", "POWER", "BODY", "DRIVE", "KW", "PS")))
+        return enrich_listing_dict({
+            "transmission": (attrs.get("TRANSMISSION")
+                             or attrs.get("GEARBOX")
+                             or attrs.get("ENGINE/TRANSMISSION_RESOLVED")),
+            "body_type": attrs.get("BODY_TYPE") or attrs.get("CAR_BODY"),
             "car_id": f"willhaben_{car_id}",
             "title": title.strip(),
             "price": price,
@@ -143,7 +154,7 @@ def parse_willhaben_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "country": "AT",
             "url": url,
             "scrape_date": datetime.datetime.now().strftime("%Y-%m-%d")
-        }
+        }, extra_text=spec_text)
 
     except Exception as e:
         logger.debug(f"[willhaben] Eroare la parsarea anuntului: {e}")

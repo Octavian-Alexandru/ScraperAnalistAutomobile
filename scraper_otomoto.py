@@ -29,6 +29,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
+from car_features import enrich_listing_dict, normalize_body_type, normalize_drivetrain
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 from currency_helper import convert_to_eur
 from logger_config import logger
@@ -137,6 +138,15 @@ def parse_otomoto_item(node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         gearbox_raw = str(params.get("gearbox", "")).lower()
         transmission = "Automata" if "auto" in gearbox_raw else ("Manuala" if "manual" in gearbox_raw else None)
 
+        # P1: putere/caroserie/tracțiune din parametri, când există.
+        try:
+            power_hp = float(params.get("engine_power")) if params.get("engine_power") else None
+        except (TypeError, ValueError):
+            power_hp = None
+        body_type = normalize_body_type(params.get("body_type"))
+        drivetrain = normalize_drivetrain(
+            params.get("transmission") or params.get("drivetrain"))
+
         # TVA deductibil / Factură
         price_badges = price_obj.get("badges", [])
         has_vat_deductible = 1 if "INVOICE_ISSUED" in price_badges or price_obj.get("netPrice") is not None else 0
@@ -162,7 +172,10 @@ def parse_otomoto_item(node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         # Imagine thumbnail
         thumbnail = node.get("thumbnail", {}).get("x1") if isinstance(node.get("thumbnail"), dict) else None
 
-        return {
+        return enrich_listing_dict({
+            "power_hp": power_hp,
+            "body_type": body_type,
+            "drivetrain": drivetrain,
             "car_id": f"otomoto_{ad_id}",
             "title": title,
             "price": price_eur,
@@ -180,7 +193,7 @@ def parse_otomoto_item(node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "image_url": thumbnail,
             "has_vat_deductible": has_vat_deductible,
             "scrape_date": datetime.datetime.now().strftime("%Y-%m-%d")
-        }
+        })
 
     except Exception as e:
         logger.debug(f"[otomoto] Eroare la parsarea anuntului {node.get('id')}: {e}")

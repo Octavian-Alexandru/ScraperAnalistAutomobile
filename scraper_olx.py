@@ -15,6 +15,7 @@ from typing import Dict, Any, Optional, List
 import pandas as pd
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
+from car_features import enrich_listing_dict
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 
 # --- Configurare ---
@@ -122,6 +123,9 @@ def parse_olx_card(element) -> Dict[str, Any]:
         data['description'] = None
         data['fuel_type'] = None
         data['scrape_date'] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # P1: cutie/tracțiune/putere/caroserie din titlu + tag-urile cardului.
+        enrich_listing_dict(
+            data, extra_text=" ".join(t.get_text(strip=True) for t in info_tags))
 
     except Exception:
         return {}

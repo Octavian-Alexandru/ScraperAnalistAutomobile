@@ -14,6 +14,7 @@ from typing import Dict, Any, Optional, List
 import pandas as pd
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
+from car_features import enrich_listing_dict
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 
 # --- Configurare ---
@@ -89,6 +90,10 @@ def parse_bestauto_listing(element) -> Dict[str, Any]:
         data['seller_type'] = None
         data['fuel_type'] = None
         data['scrape_date'] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # P1: specificații din titlu/descriere/short-info.
+        enrich_listing_dict(
+            data,
+            extra_text=short_info.get_text(strip=True) if short_info else "")
 
     except Exception:
         return {}

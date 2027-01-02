@@ -46,36 +46,21 @@ PREMIUM_BRANDS = {
 EXTENDED_FEATURES = [
     'Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type',
     'engine_size', 'car_age', 'km_per_year', 'is_premium_brand',
-    'body_type', 'transmission', 'euro_norm'
+    'body_type', 'transmission', 'drivetrain', 'power_hp', 'euro_norm'
 ]
 
 
 def extract_body_type(text: str) -> str:
-    """Extrage tipul de caroserie din text."""
-    t = str(text).lower()
-    if re.search(r'\b(suv|crossover|4x4|allroad|cross)\b', t):
-        return 'SUV'
-    elif re.search(r'\b(break|combi|kombi|variant|avant|touring|wagon)\b', t):
-        return 'Break'
-    elif re.search(r'\b(sedan|berlina|limuzina)\b', t):
-        return 'Sedan'
-    elif re.search(r'\b(hatchback|hatch|sportback)\b', t):
-        return 'Hatchback'
-    elif re.search(r'\b(coupe|cupe)\b', t):
-        return 'Coupe'
-    elif re.search(r'\b(cabrio|cabriolet|roadster)\b', t):
-        return 'Cabrio'
-    return 'Altele'
+    """Caroserie din text; necunoscutul rămâne „Necunoscut” (P1: vechiul
+    implicit „Altele”/deducerea SUV din 4x4 contaminau evaluarea)."""
+    from car_features import UNKNOWN, normalize_body_type
+    return normalize_body_type(text) or UNKNOWN
 
 
 def extract_transmission(text: str) -> str:
-    """Extrage tipul transmisiei (Automat vs Manual)."""
-    t = str(text).lower()
-    if re.search(r'\b(automat[a]?|aut|dsg|edc|tiptronic|s-tronic|steptronic|cvt|7g-tronic|9g-tronic)\b', t):
-        return 'Automat'
-    elif re.search(r'\b(manual[a]?|6\s*trepte|5\s*trepte)\b', t):
-        return 'Manual'
-    return 'Manual'
+    """Cutie din text; necunoscutul rămâne „Necunoscut”, nu „Manual”."""
+    from car_features import UNKNOWN, normalize_transmission
+    return normalize_transmission(text) or UNKNOWN
 
 
 def extract_euro_norm(text: str) -> str:
@@ -88,26 +73,39 @@ def extract_euro_norm(text: str) -> str:
 
 
 def apply_advanced_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Aplică feature engineering avansat peste datele brute curate."""
+    """Aplică feature engineering avansat peste datele brute curate.
+
+    Specificațiile P1 (transmission/drivetrain/power_hp/body_type) vin din
+    aceeași normalizare ca modelul RF (main.enrich_ml_features) când avem
+    titlu+Brand; valorile deja normalizate nu se suprascriu cu implicite.
+    """
     data = df.copy()
 
     full_text = (
         data['title'].fillna('').astype(str) + " " +
         data.get('description', pd.Series('', index=data.index)).fillna('').astype(str)
-    )
+    ) if 'title' in data.columns else pd.Series('', index=data.index)
 
     data['car_age'] = CURRENT_YEAR - data['year']
     data['car_age'] = data['car_age'].clip(lower=1)
-
     data['km_per_year'] = (data['mileage_km'] / data['car_age']).round(0)
-
     data['is_premium_brand'] = data['Brand'].str.lower().apply(
         lambda b: 1 if b in PREMIUM_BRANDS else 0
     )
-
-    data['body_type'] = full_text.apply(extract_body_type)
-    data['transmission'] = full_text.apply(extract_transmission)
     data['euro_norm'] = full_text.apply(extract_euro_norm)
+
+    if ('title' in data.columns and 'Brand' in data.columns
+            and 'spec_flags' not in data.columns):  # deja îmbogățit de apelant
+        from main import enrich_ml_features, fill_power_hp
+        data = fill_power_hp(enrich_ml_features(data))
+    else:
+        from car_features import UNKNOWN
+        for col in ('transmission', 'drivetrain', 'body_type'):
+            if col not in data.columns:
+                data[col] = UNKNOWN
+            data[col] = data[col].fillna(UNKNOWN)
+        if 'power_hp' not in data.columns:
+            data['power_hp'] = 100.0
 
     if 'Trim' not in data.columns:
         data['Trim'] = 'Standard'
@@ -129,8 +127,10 @@ def train_xgboost_pipeline(df: pd.DataFrame) -> Tuple[Any, Dict[str, Any]]:
 
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    num_cols = ['year', 'mileage_km', 'engine_size', 'car_age', 'km_per_year', 'is_premium_brand']
-    cat_cols = ['Brand', 'Model', 'Trim', 'fuel_type', 'body_type', 'transmission', 'euro_norm']
+    num_cols = ['year', 'mileage_km', 'engine_size', 'car_age', 'km_per_year',
+                'is_premium_brand', 'power_hp']
+    cat_cols = ['Brand', 'Model', 'Trim', 'fuel_type', 'body_type',
+                'transmission', 'drivetrain', 'euro_norm']
 
     preprocessor = ColumnTransformer(
         transformers=[

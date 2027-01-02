@@ -231,11 +231,21 @@ def calculate_net_profit(
     mileage_km: Optional[int] = None,
     fuel_type: Optional[str] = None,
     transmission: Optional[str] = None,
-    safety_margin_eur: float = 300.0
+    safety_margin_eur: float = 300.0,
+    source: Optional[str] = None,
+    country: Optional[str] = None,
+    location: Optional[str] = None,
+    import_cost_eur: Optional[float] = None
 ) -> Dict[str, Any]:
     """
     Calculează marja de profit reală (economică) pentru un vehicul:
-    Profit Net = Preț Estimat Vânzare - Preț Achiziție - Cost Recondiționare - Marjă Siguranță / Cheltuieli Acte
+    Profit Net = Preț Estimat Vânzare - Preț Achiziție - Cost Recondiționare
+                 - Marjă Siguranță - Cost Import (doar surse externe)
+
+    P0: pentru Otomoto/Willhaben/AutoScout24 etc. se scade și costul de
+    import (transport + RAR/acte, ~1.100 € din import_cost_calculator);
+    înainte profitul PL/AT/DE era supraestimat cu suma asta. Intern (RO)
+    costul de import e 0. `import_cost_eur` explicit bate calculul automat.
     """
     maint_info = estimate_maintenance_cost(
         brand=brand,
@@ -247,10 +257,22 @@ def calculate_net_profit(
     )
     maint_cost = maint_info["total_maintenance_cost"]
 
-    gross_profit = round(predicted_market_price - asked_price, 2)
-    net_profit = round(gross_profit - maint_cost - safety_margin_eur, 2)
+    if import_cost_eur is None:
+        from arbitrage_guards import import_cost_eur as _import_cost
+        from arbitrage_guards import resolve_origin_country
 
-    total_invested = asked_price + maint_cost + safety_margin_eur
+        origin_country = resolve_origin_country(source, country)
+        import_cost = _import_cost(source, country, location, asked_price)
+    else:
+        from arbitrage_guards import resolve_origin_country
+
+        origin_country = resolve_origin_country(source, country)
+        import_cost = float(import_cost_eur)
+
+    gross_profit = round(predicted_market_price - asked_price, 2)
+    net_profit = round(gross_profit - maint_cost - safety_margin_eur - import_cost, 2)
+
+    total_invested = asked_price + maint_cost + safety_margin_eur + import_cost
     roi_pct = round((net_profit / total_invested) * 100, 1) if total_invested > 0 else 0.0
     discount_pct = round((gross_profit / predicted_market_price) * 100, 1) if predicted_market_price > 0 else 0.0
 
@@ -263,6 +285,8 @@ def calculate_net_profit(
         "discount_pct": discount_pct,
         "maintenance_cost": maint_cost,
         "safety_margin_eur": safety_margin_eur,
+        "import_cost_eur": round(import_cost, 2),
+        "origin_country": origin_country,
         "total_investment": round(total_invested, 2),
         "net_profit_margin": net_profit,
         "net_roi_pct": roi_pct,

@@ -21,6 +21,17 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import mean_absolute_error, r2_score
 
+from car_features import (
+    UNKNOWN as SPEC_UNKNOWN,
+    default_body_type,
+    extract_spec_fields,
+    generation_model,
+    manual_penalty_factor,
+    normalize_body_type,
+    normalize_drivetrain,
+    normalize_transmission,
+    validate_specs,
+)
 from db_helper import get_all_listings_df, DB_PATH
 
 # --- CONFIGURARE CAI FISIERE ---
@@ -30,7 +41,19 @@ PARQUET_PATH_OUT = os.path.join("data", "ml_ready_listings.parquet")
 MODEL_PATH = os.path.join("models", "price_model.joblib")
 CURS_EUR = 5.09
 
-FEATURES = ['Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type', 'engine_size']
+# P1: cutie/tracțiune/putere/caroserie intră în model. Până la prima
+# reantrenare cu lista asta, modelul salvat își declară singur feature-urile
+# în payload (`features`) și predicția le folosește pe acelea — vezi
+# ensure_feature_columns + penalizarea manuală explicită din car_features.
+FEATURES = [
+    'Brand', 'Model', 'Trim', 'year', 'mileage_km', 'fuel_type', 'engine_size',
+    'transmission', 'drivetrain', 'power_hp', 'body_type',
+]
+NUM_FEATURES = ['year', 'mileage_km', 'engine_size', 'power_hp']
+CAT_FEATURES = [
+    'Brand', 'Model', 'Trim', 'fuel_type',
+    'transmission', 'drivetrain', 'body_type',
+]
 
 
 def strip_accents(s):
@@ -70,7 +93,6 @@ KNOWN_TRIMS = [
     "prestige", "extreme", "equilibre", "techno", "exclusive", "luxury",
     "avantgarde", "elegance", "progressive", "cross country", "summum",
     "momentum", "inscription", "tekna", "acenta", "n-connecta", "vignale", "titanium",
-    "4matic", "xdrive", "x-drive", "quattro", "4motion", "allgrip", "4x4", "awd"
 ]
 
 CANONICAL_MODELS = {
@@ -234,6 +256,17 @@ def infer_engine_size(row):
     if row.get('fuel_type') == 'Electric':
         return 0.0
 
+    # Cilindreea structurată de la platformă (AutoScout/Willhaben/Otomoto,
+    # coloana engine_size din DB) bate textul liber. Validarea de
+    # imposibilitate pentru model se face separat, în enrich_ml_features.
+    structured = row.get('engine_size')
+    try:
+        structured = float(structured)
+    except (TypeError, ValueError):
+        structured = np.nan
+    if pd.notna(structured) and 0.8 <= structured <= 6.5:
+        return round(structured, 1)
+
     text = strip_accents(f"{row.get('title', '')} {row.get('description', '')}").lower()
     m_liters = re.search(r'\b([0-6]\.[0-9])\b', text)
     if m_liters:
@@ -282,6 +315,134 @@ def fill_engine_size(df):
         df['engine_size'] = df['engine_size'].fillna(
             df.groupby('Brand')['engine_size'].transform('median'))
     df['engine_size'] = df['engine_size'].fillna(df['engine_size'].median())
+    return df
+
+
+def fill_power_hp(df):
+    """Umple puterea lipsă cu mediana pe (Brand, Model), apoi pe Brand,
+    apoi mediana globală — ca cilindreea. Puterea respinsă ca suspectă
+    (vezi validate_specs) ajunge tot aici: mediană robustă, nu valoarea
+    versiunii premium cu care fusese contaminată."""
+    df = df.copy()
+    df['power_hp'] = pd.to_numeric(df['power_hp'], errors='coerce')
+    if 'Brand' in df.columns and 'Model' in df.columns:
+        df['power_hp'] = df['power_hp'].fillna(
+            df.groupby(['Brand', 'Model'])['power_hp'].transform('median'))
+        df['power_hp'] = df['power_hp'].fillna(
+            df.groupby('Brand')['power_hp'].transform('median'))
+    df['power_hp'] = df['power_hp'].fillna(df['power_hp'].median())
+    return df
+
+
+def enrich_ml_features(df):
+    """Adaugă/normalizează feature-urile P1 peste un DataFrame cu
+    Brand/Model/Trim/title (+ opțional description/url/year/fuel_type/
+    engine_size și coloanele structurate transmission/drivetrain/power_hp/
+    body_type din DB).
+
+    - transmission/drivetrain/body_type: structurat > titlu > descriere,
+      necunoscutul rămâne „Necunoscut” (nu Manual/Sedan implicit);
+    - Model primește sufixul de generație (W176/W177, Clio IV/V, Duster
+      I/II/III) din an + titlu;
+    - fuel/engine/power/trim trec prin validate_specs: specificația
+      imposibilă pentru model e respinsă/corectată din URL, iar ce rămâne
+      necorectat e marcat în coloana `spec_flags` (gol = curat).
+    Aceeași funcție la antrenare și la predicție, ca distribuțiile să
+    coincidă.
+    """
+    df = df.copy()
+    for col in ('description', 'url', 'transmission', 'drivetrain',
+                'power_hp', 'body_type'):
+        if col not in df.columns:
+            df[col] = None
+
+    def _enrich_row(row):
+        title = row.get('title') or ''
+        specs = extract_spec_fields(title, row.get('description') or '')
+        transmission = (normalize_transmission(row.get('transmission'))
+                        or specs['transmission'] or SPEC_UNKNOWN)
+        drivetrain = (normalize_drivetrain(row.get('drivetrain'))
+                      or specs['drivetrain'] or SPEC_UNKNOWN)
+        body_type = (normalize_body_type(row.get('body_type'))
+                     or specs['body_type']
+                     or default_body_type(row.get('Brand'), row.get('Model'))
+                     or SPEC_UNKNOWN)
+        structured_power = pd.to_numeric(
+            pd.Series([row.get('power_hp')]), errors='coerce').iloc[0]
+        power_hp = (float(structured_power) if pd.notna(structured_power)
+                    else specs['power_hp'])
+        model = generation_model(row.get('Brand'), row.get('Model'),
+                                 row.get('year'), title)
+        validated = validate_specs(
+            brand=row.get('Brand'), model=model, year=row.get('year'),
+            title=title, url=row.get('url') or '',
+            fuel_type=row.get('fuel_type'),
+            engine_size=row.get('engine_size'),
+            power_hp=power_hp, trim=row.get('Trim'),
+        )
+        return pd.Series({
+            'Model': model,
+            'Trim': validated['trim'],
+            'fuel_type': validated['fuel_type'],
+            'engine_size': validated['engine_size'],
+            'transmission': transmission,
+            'drivetrain': drivetrain,
+            'power_hp': validated['power_hp'],
+            'body_type': body_type,
+            'spec_flags': ';'.join(validated['spec_flags']),
+        })
+
+    enriched = df.apply(_enrich_row, axis=1)
+    for col in enriched.columns:
+        df[col] = enriched[col]
+    df['engine_size'] = pd.to_numeric(df['engine_size'], errors='coerce')
+    df['power_hp'] = pd.to_numeric(df['power_hp'], errors='coerce')
+    return df
+
+
+def ensure_feature_columns(df, features):
+    """Compatibilitate predicție: garantează coloanele cerute de modelul
+    salvat, indiferent de generația lui.
+
+    - model vechi (fără noile feature-uri): coloanele în plus din df sunt
+      ignorate de apelant, care selectează `features` din payload;
+    - model nou pe date vechi (fără coloanele P1): umplem onest —
+      categoricele cu „Necunoscut”, puterea/cilindreea cu mediana lotului
+      (sau o valoare neutră dacă lotul n-are niciuna) — în loc de KeyError
+      sau de subset de coloane pe care pipeline-ul sklearn îl respinge.
+    """
+    df = df.copy()
+    for col in features:
+        if col not in df.columns:
+            df[col] = None
+    if 'engine_size' in features:
+        df['engine_size'] = pd.to_numeric(df['engine_size'], errors='coerce')
+        df = fill_engine_size(df)
+        df['engine_size'] = df['engine_size'].fillna(1.6)
+    if 'power_hp' in features:
+        df = fill_power_hp(df)
+        df['power_hp'] = df['power_hp'].fillna(100.0)
+    for col in ('transmission', 'drivetrain', 'body_type', 'fuel_type'):
+        if col in features:
+            df[col] = df[col].fillna(SPEC_UNKNOWN).astype(str)
+            df.loc[df[col].isin(['nan', 'None', '']), col] = SPEC_UNKNOWN
+    if 'Trim' in features:
+        df['Trim'] = df['Trim'].fillna('Standard').astype(str)
+    return df
+
+
+def apply_manual_penalty(df, pred_col, features):
+    """Penalizarea explicită de manuală până la reantrenare (-7% premium,
+    -5% standard); no-op dacă modelul are deja `transmission` în
+    feature-uri sau dacă nu știm cutia. Vezi car_features."""
+    df = df.copy()
+    if 'transmission' not in df.columns or 'Brand' not in df.columns:
+        return df
+    factors = df.apply(
+        lambda r: manual_penalty_factor(r.get('Brand'), r.get('transmission'),
+                                        features),
+        axis=1)
+    df[pred_col] = df[pred_col] * factors
     return df
 
 
@@ -342,9 +503,19 @@ def preprocess_pipeline() -> pd.DataFrame:
     df['fuel_type'] = df.apply(infer_fuel_type, axis=1)
     df['engine_size'] = df.apply(infer_engine_size, axis=1)
 
-    df['engine_size'] = df['engine_size'].fillna(df.groupby(['Brand', 'Model'])['engine_size'].transform('median'))
-    df['engine_size'] = df['engine_size'].fillna(df.groupby('Brand')['engine_size'].transform('median'))
-    df['engine_size'] = df['engine_size'].fillna(df['engine_size'].median())
+    # P1: specificații (cutie/tracțiune/putere/caroserie), generație în
+    # Model și respingerea specificației imposibile pentru model, înainte
+    # de umplerile cu mediană (mediana se calculează pe generație, nu pe
+    # modelul amestecat W176+W177 / Clio IV+V).
+    df = enrich_ml_features(df)
+    suspect = int((df['spec_flags'] != '').sum())
+    if suspect:
+        print(f"[!] {suspect} anunturi cu specificatie suspecta "
+              f"(cilindree/putere imposibila, respinsa): "
+              f"{df.loc[df['spec_flags'] != '', 'spec_flags'].value_counts().to_dict()}")
+
+    df = fill_engine_size(df)
+    df = fill_power_hp(df)
 
     # Corectie rulaje tastate scurt
     mask_km_scurt = (df['year'] <= 2023) & (df['mileage_km'] >= 50) & (df['mileage_km'] <= 450)
@@ -410,9 +581,8 @@ def _train_rf_payload(df_ml, n_estimators, max_depth, min_samples_leaf):
 
     preprocessor = ColumnTransformer(
         transformers=[
-            ('num', StandardScaler(), ['year', 'mileage_km', 'engine_size']),
-            ('cat', OneHotEncoder(handle_unknown='ignore'),
-             ['Brand', 'Model', 'Trim', 'fuel_type'])
+            ('num', StandardScaler(), NUM_FEATURES),
+            ('cat', OneHotEncoder(handle_unknown='ignore'), CAT_FEATURES)
         ]
     )
     model = Pipeline(steps=[
@@ -447,6 +617,9 @@ def train_and_save_model(dataframe: pd.DataFrame):
     print("[*] Incepem antrenarea modelului ML pe datele curate...")
     os.makedirs("models", exist_ok=True)
 
+    # Date vechi (parquet pre-P1, fără coloanele noi) nu trebuie să crape
+    # antrenarea: coloanele lipsă se umplu onest, ca la predicție.
+    dataframe = ensure_feature_columns(dataframe, FEATURES)
     df_ml = dataframe.dropna(subset=FEATURES + ['price']).copy()
     if len(df_ml) > MAX_TRAIN_ROWS:
         print(f"    Eșantionăm {MAX_TRAIN_ROWS:,} din {len(df_ml):,} rânduri "

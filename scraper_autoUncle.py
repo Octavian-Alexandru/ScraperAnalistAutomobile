@@ -17,6 +17,7 @@ import pandas as pd
 from bs4 import BeautifulSoup
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from car_features import enrich_listing_dict
 from db_helper import save_scraped_data, get_known_car_ids_and_prices
 
 # --- Configurare ---
@@ -113,6 +114,9 @@ def parse_autouncle_article(art) -> Dict[str, Any]:
         data['location'] = None
         data['description'] = None
         data['scrape_date'] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # P1: specificații din textul cardului (titlul AutoUncle are de
+        # regulă puterea, ex. „Fabia Selection 95 CP”).
+        enrich_listing_dict(data, extra_text=all_text)
 
     except Exception:
         return {}
